@@ -187,18 +187,10 @@ function SubstituteRow({
       </div>
 
       <div
-        className="ml-7 grid grid-cols-2 gap-3 pt-2"
+        className="ml-7 flex items-center justify-end gap-2 pt-2"
         style={{ borderTop: `1px solid ${SURFACE.line}` }}
       >
-        <div className="space-y-1">
-          <p className="text-[9px] uppercase tracking-[0.2em] text-[#6f7885]">
-            Supplier Reach
-          </p>
-          <p className="text-xs text-[#d7dce4]">
-            {sub.supplierCount} supplier{sub.supplierCount !== 1 ? "s" : ""}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 ml-auto shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <GradeBadge label="Quality" grade={sub.qualityScore} />
           <GradeBadge label="Sustain" grade={sub.sustainabilityScore} />
         </div>
