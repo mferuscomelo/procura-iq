@@ -22,3 +22,19 @@ export interface AnalyzeResult {
   ingredients: string[];
   matches: IngredientMatch[];
 }
+
+export type WeightLevel = 'low' | 'medium' | 'high';
+
+export interface WeightConfig {
+  quality: WeightLevel;
+  sustainability: WeightLevel;
+  distance: WeightLevel;
+  location: WeightLevel;
+}
+
+export const DEFAULT_WEIGHTS: WeightConfig = {
+  quality: 'high',
+  sustainability: 'high',
+  distance: 'medium',
+  location: 'low',
+};

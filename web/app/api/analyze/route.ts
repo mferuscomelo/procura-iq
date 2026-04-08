@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { SubstituteEngine } from "@/lib/substitute-engine";
+import { WeightConfig, DEFAULT_WEIGHTS } from "@/lib/types";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
@@ -32,7 +33,7 @@ async function extractIngredients(
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { imageBase64, mimeType } = body;
+    const { imageBase64, mimeType, weights } = body;
 
     if (!imageBase64 || !mimeType) {
       return NextResponse.json(
@@ -41,13 +42,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const weightConfig: WeightConfig = weights ?? DEFAULT_WEIGHTS;
+
     const ingredients = await extractIngredients(imageBase64, mimeType);
     if (ingredients.length === 0) {
       return NextResponse.json({ ingredients: [], matches: [] });
     }
 
     const engine = SubstituteEngine.getInstance();
-    const matches = engine.analyzeIngredients(ingredients);
+    const matches = engine.analyzeIngredients(ingredients, weightConfig);
 
     return NextResponse.json({ ingredients, matches });
   } catch (err: any) {

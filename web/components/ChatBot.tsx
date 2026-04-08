@@ -167,12 +167,11 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
               style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}
             >
               <div className="flex items-center gap-2.5">
-                <div
+                <img
+                  src="/spherecast-icon.svg"
+                  alt="Spherecast"
                   className="w-7 h-7 rounded-full shrink-0"
-                  style={{
-                    background: 'radial-gradient(circle at 35% 35%, #9AC8FF, #4d65ff 60%, #2a3eb1)',
-                    boxShadow: '0 0 12px rgba(77,101,255,0.5)',
-                  }}
+                  style={{ filter: 'drop-shadow(0 0 6px rgba(77,101,255,0.5))' }}
                 />
                 <div>
                   <p className="text-sm font-semibold" style={{ color: '#e7e8eb', lineHeight: 1.2 }}>Agnes</p>
@@ -300,39 +299,40 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
       {/* Floating button */}
       <motion.button
         onClick={() => setOpen(o => !o)}
-        className="fixed bottom-4 right-4 z-50 w-14 h-14 rounded-full flex items-center justify-center"
+        className="fixed bottom-4 right-4 z-50 w-14 h-14 rounded-full flex items-center justify-center overflow-hidden"
         style={{
-          background: 'radial-gradient(circle at 35% 35%, #9AC8FF, #4d65ff 60%, #2a3eb1)',
+          background: 'transparent',
           boxShadow: open
-            ? '0 0 0 4px rgba(77,101,255,0.2), 0 8px 32px rgba(77,101,255,0.4)'
-            : '0 0 0 1px rgba(77,101,255,0.3), 0 8px 24px rgba(77,101,255,0.3)',
+            ? '0 0 0 3px rgba(77,101,255,0.35), 0 8px 32px rgba(77,101,255,0.4)'
+            : '0 0 0 1px rgba(255,255,255,0.1), 0 8px 24px rgba(0,0,0,0.4)',
         }}
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.95 }}
       >
         <AnimatePresence mode="wait">
           {open ? (
-            <motion.span
+            <motion.div
               key="close"
-              initial={{ opacity: 0, rotate: -90 }}
-              animate={{ opacity: 1, rotate: 0 }}
-              exit={{ opacity: 0, rotate: 90 }}
+              initial={{ opacity: 0, scale: 0.7 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.7 }}
               transition={{ duration: 0.15 }}
-              className="text-white text-lg"
+              className="w-14 h-14 rounded-full flex items-center justify-center"
+              style={{ background: 'radial-gradient(circle at 35% 35%, #9AC8FF, #4d65ff 60%, #2a3eb1)' }}
             >
-              &#x2715;
-            </motion.span>
+              <span className="text-white text-lg">&#x2715;</span>
+            </motion.div>
           ) : (
-            <motion.span
+            <motion.img
               key="open"
-              initial={{ opacity: 0, rotate: 90 }}
-              animate={{ opacity: 1, rotate: 0 }}
-              exit={{ opacity: 0, rotate: -90 }}
+              src="/spherecast-icon.svg"
+              alt="Agnes"
+              initial={{ opacity: 0, scale: 0.7 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.7 }}
               transition={{ duration: 0.15 }}
-              className="text-white text-xl"
-            >
-              &#10022;
-            </motion.span>
+              className="w-14 h-14 rounded-full"
+            />
           )}
         </AnimatePresence>
       </motion.button>

@@ -1,5 +1,5 @@
 import { Product, loadProducts, loadBomComponents, loadSupplierProducts, loadSupplierNames } from './db';
-import { SubstituteResult, IngredientMatch } from './types';
+import { SubstituteResult, IngredientMatch, WeightConfig, DEFAULT_WEIGHTS } from './types';
 
 // ─── text helpers (used only for candidate finding, not scoring) ─────────────
 
@@ -57,28 +57,37 @@ function locationZoneScore(location: string | null): number {
   return 0.45; // Asia / other
 }
 
+const WEIGHT_VALUE: Record<string, number> = { low: 1, medium: 2, high: 3 };
+
 /**
  * Composite substitution match score using ONLY the enrichment fields.
- * Weights: quality 35 % · sustainability 30 % · distance 20 % · location 15 %
+ * Weights are driven by the user's Low/Medium/High preference, normalised to sum=1.
  */
 export function computeEnrichmentScore(
   location: string | null,
   distance: number | null,
   sustainabilityScore: string | null,
   qualityScore: string | null,
+  weights: WeightConfig = DEFAULT_WEIGHTS,
 ): number {
-  const quality  = GRADE[qualityScore?.toLowerCase() ?? '']  ?? 0.5;
-  const sustain  = GRADE[sustainabilityScore?.toLowerCase() ?? ''] ?? 0.5;
+  const wQ = WEIGHT_VALUE[weights.quality];
+  const wS = WEIGHT_VALUE[weights.sustainability];
+  const wD = WEIGHT_VALUE[weights.distance];
+  const wL = WEIGHT_VALUE[weights.location];
+  const total = wQ + wS + wD + wL;
+
+  const quality   = GRADE[qualityScore?.toLowerCase() ?? '']  ?? 0.5;
+  const sustain   = GRADE[sustainabilityScore?.toLowerCase() ?? ''] ?? 0.5;
   const distScore = distance != null
     ? Math.max(0, 1 - distance / MAX_DISTANCE)
     : 0.5;
-  const locScore = locationZoneScore(location);
+  const locScore  = locationZoneScore(location);
 
   return (
-    0.35 * quality +
-    0.30 * sustain +
-    0.20 * distScore +
-    0.15 * locScore
+    (wQ / total) * quality +
+    (wS / total) * sustain +
+    (wD / total) * distScore +
+    (wL / total) * locScore
   );
 }
 
@@ -119,7 +128,7 @@ export class SubstituteEngine {
     return jaccard(a, b);
   }
 
-  findSubstitutes(targetId: number, topK = 5): SubstituteResult[] {
+  findSubstitutes(targetId: number, topK = 5, weights: WeightConfig = DEFAULT_WEIGHTS): SubstituteResult[] {
     const targetToks = this.ingredientTokens.get(targetId) ?? new Set<string>();
     const results: SubstituteResult[] = [];
 
@@ -134,12 +143,13 @@ export class SubstituteEngine {
       const candToks = this.ingredientTokens.get(candId) ?? new Set<string>();
       if (![...targetToks].every(t => candToks.has(t))) continue;
 
-      // Score purely on enrichment data
+      // Score purely on enrichment data with user-defined weights
       const score = computeEnrichmentScore(
         prod.location,
         prod.distance,
         prod.sustainabilityScore,
         prod.qualityScore,
+        weights,
       );
 
       const supplierIds = [...(this.supplierMap.get(candId) ?? new Set())];
@@ -176,7 +186,7 @@ export class SubstituteEngine {
     return best && best.score > 0.1 ? best : null;
   }
 
-  analyzeIngredients(ingredients: string[]): IngredientMatch[] {
+  analyzeIngredients(ingredients: string[], weights: WeightConfig = DEFAULT_WEIGHTS): IngredientMatch[] {
     return ingredients.map(ingredient => {
       const match = this.matchIngredientToProduct(ingredient);
       if (!match) {
@@ -187,7 +197,7 @@ export class SubstituteEngine {
         matchedProductId: match.productId,
         matchedSku: match.sku,
         matchScore: match.score,
-        substitutes: this.findSubstitutes(match.productId),
+        substitutes: this.findSubstitutes(match.productId, 5, weights),
       };
     });
   }

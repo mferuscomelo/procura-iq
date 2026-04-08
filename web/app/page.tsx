@@ -3,7 +3,30 @@
 import { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
-import { AnalyzeResult, IngredientMatch, SubstituteResult } from '@/lib/types';
+import { AnalyzeResult, IngredientMatch, SubstituteResult, WeightConfig, WeightLevel, DEFAULT_WEIGHTS } from '@/lib/types';
+
+const LEVELS: WeightLevel[] = ['low', 'medium', 'high'];
+const LEVEL_COLOR: Record<WeightLevel, string> = { low: '#8b8d96', medium: '#4d65ff', high: '#4ade80' };
+
+function WeightToggle({ label, value, onChange }: { label: string; value: WeightLevel; onChange: (v: WeightLevel) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-3" style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+      <span className="text-sm" style={{ color: '#e7e8eb' }}>{label}</span>
+      <div className="flex gap-1">
+        {LEVELS.map(level => {
+          const active = value === level;
+          return (
+            <button key={level} onClick={() => onChange(level)}
+              className="px-3 py-1 rounded-lg text-xs font-medium transition-all duration-150 capitalize"
+              style={{ background: active ? `${LEVEL_COLOR[level]}18` : 'rgba(255,255,255,0.03)', border: `1px solid ${active ? LEVEL_COLOR[level] + '60' : 'rgba(255,255,255,0.08)'}`, color: active ? LEVEL_COLOR[level] : '#8b8d96' }}>
+              {level}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 import ChatBot from '@/components/ChatBot';
 
 function ScoreBar({ score, delay = 0 }: { score: number; delay?: number }) {
@@ -230,6 +253,8 @@ function IngredientCard({
 }
 
 export default function Home() {
+  const [tab, setTab] = useState<'analyze' | 'settings'>('analyze');
+  const [weights, setWeights] = useState<WeightConfig>(DEFAULT_WEIGHTS);
   const [preview, setPreview] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalyzeResult | null>(null);
@@ -261,7 +286,7 @@ export default function Home() {
       const res = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageBase64: data, mimeType }),
+        body: JSON.stringify({ imageBase64: data, mimeType, weights }),
       });
       const json = await res.json();
       if (json.error) throw new Error(json.error);
@@ -308,14 +333,12 @@ export default function Home() {
           className="space-y-2"
         >
           <div className="flex items-center gap-3">
-            {/* Sphere logo */}
-            <div
+            {/* Spherecast logo */}
+            <img
+              src="/spherecast-icon.svg"
+              alt="Spherecast"
               className="w-8 h-8 rounded-full shrink-0"
-              style={{
-                background:
-                  'radial-gradient(circle at 35% 35%, #9AC8FF, #4d65ff 60%, #2a3eb1)',
-                boxShadow: '0 0 24px rgba(77,101,255,0.5)',
-              }}
+              style={{ filter: 'drop-shadow(0 0 10px rgba(77,101,255,0.5))' }}
             />
             <h1
               className="text-2xl font-semibold tracking-tight"
@@ -327,10 +350,33 @@ export default function Home() {
           <p className="text-sm ml-11" style={{ color: '#8b8d96' }}>
             AI-powered raw material sourcing intelligence
           </p>
+          {/* Tab nav */}
+          <div className="ml-11 mt-3 flex gap-1">
+            {(['analyze', 'settings'] as const).map(t => (
+              <button key={t} onClick={() => setTab(t)}
+                className="px-3 py-1 rounded-lg text-xs font-medium capitalize transition-all duration-150"
+                style={{ background: tab === t ? 'rgba(77,101,255,0.15)' : 'transparent', color: tab === t ? '#4d65ff' : '#8b8d96', border: `1px solid ${tab === t ? 'rgba(77,101,255,0.3)' : 'transparent'}` }}>
+                {t === 'settings' ? 'Score Weights' : 'Analyze'}
+              </button>
+            ))}
+          </div>
         </motion.div>
 
+        {/* ── Settings tab ── */}
+        {tab === 'settings' && (
+          <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}
+            className="rounded-2xl p-5 space-y-1" style={{ background: '#0f1014', border: '1px solid rgba(255,255,255,0.07)' }}>
+            <p className="text-[11px] uppercase tracking-widest mb-3" style={{ color: '#8b8d96' }}>Match Score Weights</p>
+            <WeightToggle label="Spherecast Quality" value={weights.quality} onChange={v => setWeights(w => ({ ...w, quality: v }))} />
+            <WeightToggle label="Sustainability Score" value={weights.sustainability} onChange={v => setWeights(w => ({ ...w, sustainability: v }))} />
+            <WeightToggle label="Distance" value={weights.distance} onChange={v => setWeights(w => ({ ...w, distance: v }))} />
+            <WeightToggle label="Location Zone" value={weights.location} onChange={v => setWeights(w => ({ ...w, location: v }))} />
+            <p className="text-[10px] pt-2" style={{ color: '#8b8d96' }}>Weights are applied on next analysis run.</p>
+          </motion.div>
+        )}
+
         {/* ── Upload + Preview ── */}
-        <motion.div
+        {tab === 'analyze' && <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.08 }}
@@ -408,9 +454,9 @@ export default function Home() {
               </motion.div>
             )}
           </AnimatePresence>
-        </motion.div>
+        </motion.div>}
 
-        {/* ── Analyze button ── */}
+        {tab === 'analyze' && <>{/* ── Analyze button ── */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
@@ -561,6 +607,7 @@ export default function Home() {
             </motion.div>
           )}
         </AnimatePresence>
+        </>}
       </div>
       <ChatBot result={result} />
     </main>
