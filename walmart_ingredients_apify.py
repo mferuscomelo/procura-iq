@@ -26,11 +26,6 @@ from apify_client import ApifyClient
 
 ACTOR_ID = "apify/website-content-crawler"
 APIFY_PROXY_GROUPS = ["RESIDENTIAL"]
-HARDCODED_PRODUCT_ID = "10324636"
-HARDCODED_PRODUCT_URL = (
-    "https://business.walmart.com/ip/Equate-One-Daily-Men-s-Multivitamin-"
-    "Multimineral-Supplement-Tablets-100-Count/10324636"
-)
 
 
 def step(n: int, message: str) -> None:
@@ -495,44 +490,39 @@ def run(product_id: str, output_path: str | None = None) -> dict[str, Any]:
     client = ApifyClient(token)
 
     search_url = search_url_for_product_id(product_id)
-    if product_id == HARDCODED_PRODUCT_ID:
-        product_url = HARDCODED_PRODUCT_URL
-        print(f"  [DEBUG] Using hardcoded Walmart product URL: {product_url}")
-        crawl_url = product_url.split("?", 1)[0]
-        print(f"  [DEBUG] Crawling canonical URL: {crawl_url}")
-    else:
-        step(1, f"Build Walmart search URL for product ID: {product_id}")
-        print(f"  Search URL: {search_url}")
+    step(1, f"Build Walmart search URL for product ID: {product_id}")
+    print(f"  Search URL: {search_url}")
 
-        step(
-            2,
-            "Run apify/website-content-crawler on search page and find first product link",
-        )
-        search_items = crawl_url_with_apify(client, search_url, save_html=True)
-        search_html = extract_page_html(search_items)
-        if not search_html:
-            raise RuntimeError("No HTML extracted from Walmart search page crawl")
-        print(f"  [DEBUG] Search HTML length: {len(search_html)}")
-        print(f"  [DEBUG] First 500 chars: {search_html[:500]}")
+    step(
+        2,
+        "Run apify/website-content-crawler on search page and find first product link",
+    )
+    search_items = crawl_url_with_apify(client, search_url, save_html=True)
+    search_html = extract_page_html(search_items)
+    if not search_html:
+        raise RuntimeError("No HTML extracted from Walmart search page crawl")
+    print(f"  [DEBUG] Search HTML length: {len(search_html)}")
+    print(f"  [DEBUG] First 500 chars: {search_html[:500]}")
 
-        try:
-            product_url = pick_first_product_link(search_html)
-        except RuntimeError as exc:
-            print(f"  [DEBUG] Search link extraction failed: {exc}")
-            if is_walmart_block_page(search_html):
-                print(
-                    "  [DEBUG] Search page appears blocked; trying direct product URL fallback"
-                )
-                resolved = resolve_product_url_from_candidates(client, product_id)
-                if resolved:
-                    product_url = resolved
-                else:
-                    raise RuntimeError(
-                        "Could not resolve product URL: search page blocked and fallback URLs failed"
-                    ) from exc
+    try:
+        product_url = pick_first_product_link(search_html)
+    except RuntimeError as exc:
+        print(f"  [DEBUG] Search link extraction failed: {exc}")
+        if is_walmart_block_page(search_html):
+            print(
+                "  [DEBUG] Search page appears blocked; trying direct product URL fallback"
+            )
+            resolved = resolve_product_url_from_candidates(client, product_id)
+            if resolved:
+                product_url = resolved
             else:
-                raise
-        crawl_url = product_url
+                raise RuntimeError(
+                    "Could not resolve product URL: search page blocked and fallback URLs failed"
+                ) from exc
+        else:
+            raise
+
+    crawl_url = product_url
 
     step(3, "Run apify/website-content-crawler on product URL")
     items = crawl_url_with_apify(client, crawl_url, save_html=False)
