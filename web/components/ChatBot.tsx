@@ -54,15 +54,78 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(true);
+  const [voiceLoadingId, setVoiceLoadingId] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const currentAudioRef = useRef<HTMLAudioElement | null>(null);
+  const currentAudioUrlRef = useRef<string | null>(null);
 
   const context = buildChatContext(result);
   const suggestedPrompts = getSuggestedPrompts(context);
 
+  const stopAudio = useCallback(() => {
+    if (currentAudioRef.current) {
+      currentAudioRef.current.pause();
+      currentAudioRef.current = null;
+    }
+    if (currentAudioUrlRef.current) {
+      URL.revokeObjectURL(currentAudioUrlRef.current);
+      currentAudioUrlRef.current = null;
+    }
+    setVoiceLoadingId(null);
+  }, []);
+
+  const playAssistantVoice = useCallback(
+    async (messageId: string, text: string) => {
+      if (!text.trim()) return;
+      stopAudio();
+      setVoiceError(null);
+      setVoiceLoadingId(messageId);
+
+      try {
+        const response = await fetch("/api/voice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        });
+
+        if (!response.ok) {
+          const data = (await response.json().catch(() => null)) as
+            | { error?: string }
+            | null;
+          throw new Error(data?.error ?? "Voice playback failed");
+        }
+
+        const audioBlob = await response.blob();
+        const url = URL.createObjectURL(audioBlob);
+        const audio = new Audio(url);
+        currentAudioRef.current = audio;
+        currentAudioUrlRef.current = url;
+        audio.onended = () => stopAudio();
+        audio.onerror = () => {
+          stopAudio();
+          setVoiceError("Agnes voice playback failed.");
+        };
+        await audio.play();
+      } catch (error) {
+        stopAudio();
+        setVoiceError(
+          error instanceof Error ? error.message : "Agnes voice playback failed.",
+        );
+      }
+    },
+    [stopAudio],
+  );
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
+
+  useEffect(() => {
+    return () => stopAudio();
+  }, [stopAudio]);
 
   useEffect(() => {
     if (open && messages.length === 0) {
@@ -114,14 +177,18 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
           body: JSON.stringify({ message: text.trim(), context, history }),
         });
         const data = await res.json();
+        const assistantMessage: Message = {
+          id: Date.now().toString(),
+          role: "assistant",
+          content: data.reply ?? data.error ?? "Something went wrong.",
+        };
         setMessages((prev) => [
           ...prev,
-          {
-            id: Date.now().toString(),
-            role: "assistant",
-            content: data.reply ?? data.error ?? "Something went wrong.",
-          },
+          assistantMessage,
         ]);
+        if (voiceEnabled && assistantMessage.role === "assistant" && data.reply) {
+          void playAssistantVoice(assistantMessage.id, assistantMessage.content);
+        }
       } catch {
         setMessages((prev) => [
           ...prev,
@@ -135,7 +202,7 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
         setLoading(false);
       }
     },
-    [messages, context, loading],
+    [messages, context, loading, playAssistantVoice, voiceEnabled],
   );
 
   return (
@@ -198,6 +265,29 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
                   &#x2715;
                 </button>
               </div>
+              <div className="mt-4 flex items-center gap-2">
+                <button
+                  onClick={() => setVoiceEnabled((value) => !value)}
+                  className="rounded-full px-3 py-1.5 text-[11px] transition-colors"
+                  style={{
+                    color: voiceEnabled ? "#dbe4f7" : "#7b8594",
+                    background: voiceEnabled
+                      ? "rgba(92,123,255,0.14)"
+                      : "rgba(255,255,255,0.02)",
+                    border: `1px solid ${voiceEnabled ? "rgba(92,123,255,0.26)" : "rgba(255,255,255,0.05)"}`,
+                  }}
+                >
+                  {voiceEnabled ? "Voice on" : "Voice off"}
+                </button>
+                <span className="text-[11px]" style={{ color: "#6f7a88" }}>
+                  ElevenLabs speech for Agnes
+                </span>
+              </div>
+              {voiceError && (
+                <p className="mt-3 text-[11px]" style={{ color: "#ef8686" }}>
+                  {voiceError}
+                </p>
+              )}
             </div>
 
             <div
@@ -232,6 +322,26 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
                     {msg.role === "assistant"
                       ? formatMessage(msg.content)
                       : msg.content}
+                    {msg.role === "assistant" && (
+                      <div className="mt-4 flex justify-end">
+                        <button
+                          onClick={() => playAssistantVoice(msg.id, msg.content)}
+                          className="rounded-full px-3 py-1.5 text-[11px] transition-colors"
+                          style={{
+                            color:
+                              voiceLoadingId === msg.id ? "#dbe4f7" : "#7b8594",
+                            background:
+                              voiceLoadingId === msg.id
+                                ? "rgba(92,123,255,0.14)"
+                                : "rgba(255,255,255,0.02)",
+                            border: `1px solid ${voiceLoadingId === msg.id ? "rgba(92,123,255,0.26)" : "rgba(255,255,255,0.05)"}`,
+                          }}
+                          disabled={voiceLoadingId !== null}
+                        >
+                          {voiceLoadingId === msg.id ? "Speaking..." : "Play voice"}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </motion.div>
               ))}
