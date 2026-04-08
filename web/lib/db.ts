@@ -8,6 +8,10 @@ export interface Product {
   sku: string;
   companyId: number | null;
   type: string;
+  location: string | null;
+  distance: number | null;
+  sustainabilityScore: string | null;
+  qualityScore: string | null;
 }
 
 export interface SupplierProduct {
@@ -36,10 +40,21 @@ export function getDb(): Database.Database {
 
 export function loadProducts(): Map<number, Product> {
   const db = getDb();
-  const rows = db.prepare('SELECT Id, SKU, CompanyId, Type FROM Product').all() as any[];
+  const rows = db.prepare(
+    'SELECT Id, SKU, CompanyId, Type, location, distance, sustainability_score, spherecast_quality_score FROM Product'
+  ).all() as any[];
   const map = new Map<number, Product>();
   for (const r of rows) {
-    map.set(r.Id, { id: r.Id, sku: r.SKU ?? '', companyId: r.CompanyId, type: r.Type ?? '' });
+    map.set(r.Id, {
+      id: r.Id,
+      sku: r.SKU ?? '',
+      companyId: r.CompanyId,
+      type: r.Type ?? '',
+      location: r.location ?? null,
+      distance: r.distance ?? null,
+      sustainabilityScore: r.sustainability_score ?? null,
+      qualityScore: r.spherecast_quality_score ?? null,
+    });
   }
   return map;
 }

@@ -16,8 +16,12 @@ export interface ChatContext {
     substitutes: Array<{
       rank: number;
       sku: string;
-      similarityScore: number;
-      similarityLabel: string;
+      matchScore: number;
+      matchLabel: string;
+      location: string | null;
+      distanceKm: number | null;
+      sustainabilityGrade: string | null;
+      spherecastQualityGrade: string | null;
       suppliers: string[];
       totalSupplierCount: number;
     }>;
@@ -52,8 +56,12 @@ export function buildChatContext(result: AnalyzeResult | null): ChatContext {
       substitutes: m.substitutes.map((sub, i) => ({
         rank: i + 1,
         sku: sub.candidateSku,
-        similarityScore: Math.round(sub.score * 100),
-        similarityLabel: sub.score >= 0.9 ? 'exact match' : sub.score >= 0.6 ? 'strong match' : 'partial match',
+        matchScore: Math.round(sub.score * 100),
+        matchLabel: sub.score >= 0.9 ? 'excellent' : sub.score >= 0.7 ? 'good' : sub.score >= 0.5 ? 'fair' : 'low',
+        location: sub.location,
+        distanceKm: sub.distance,
+        sustainabilityGrade: sub.sustainabilityScore,
+        spherecastQualityGrade: sub.qualityScore,
         suppliers: sub.supplierNames,
         totalSupplierCount: sub.supplierCount,
       })),

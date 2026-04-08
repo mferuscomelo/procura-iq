@@ -30,6 +30,27 @@ function ScoreBar({ score, delay = 0 }: { score: number; delay?: number }) {
   );
 }
 
+// Grade badge: A=green, B=lime, C=yellow, D=orange, E=red
+const GRADE_COLOR: Record<string, string> = {
+  a: '#4ade80', b: '#a3e635', c: '#fbbf24', d: '#f97316', e: '#ef4444',
+};
+
+function GradeBadge({ label, grade }: { label: string; grade: string | null }) {
+  const g = grade?.toLowerCase() ?? '?';
+  const color = GRADE_COLOR[g] ?? '#8b8d96';
+  return (
+    <div className="flex flex-col items-center gap-0.5 shrink-0">
+      <span className="text-[9px] uppercase tracking-wide" style={{ color: '#8b8d96' }}>{label}</span>
+      <span
+        className="text-[11px] font-bold w-5 h-5 flex items-center justify-center rounded"
+        style={{ color, background: `${color}18`, border: `1px solid ${color}40` }}
+      >
+        {g.toUpperCase()}
+      </span>
+    </div>
+  );
+}
+
 function SubstituteRow({
   sub,
   rank,
@@ -40,54 +61,49 @@ function SubstituteRow({
   delay: number;
 }) {
   const pct = Math.round(sub.score * 100);
-  const isExact = pct >= 90;
-  const isHigh = pct >= 60;
+  const isTop = pct >= 75;
 
   return (
     <motion.div
       initial={{ opacity: 0, x: -8 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay, duration: 0.25 }}
-      className="group flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors"
+      className="flex flex-col gap-2 px-3 py-2.5 rounded-lg"
       style={{
-        background: isExact
-          ? 'rgba(77,101,255,0.07)'
-          : 'rgba(255,255,255,0.02)',
-        border: `1px solid ${isExact ? 'rgba(77,101,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
+        background: isTop ? 'rgba(77,101,255,0.06)' : 'rgba(255,255,255,0.02)',
+        border: `1px solid ${isTop ? 'rgba(77,101,255,0.2)' : 'rgba(255,255,255,0.05)'}`,
       }}
     >
-      {/* Rank */}
-      <span className="text-[10px] font-mono text-[#8b8d96] w-4 shrink-0">
-        #{rank}
-      </span>
+      {/* Top row: rank · SKU */}
+      <div className="flex items-center gap-2">
+        <span className="text-[10px] font-mono text-[#8b8d96] w-4 shrink-0">#{rank}</span>
+        <span className="font-mono text-xs text-[#e7e8eb] flex-1 truncate">{sub.candidateSku}</span>
+      </div>
 
-      {/* SKU */}
-      <span className="font-mono text-xs text-[#e7e8eb] flex-1 truncate leading-none">
-        {sub.candidateSku}
-      </span>
-
-      {/* Suppliers */}
-      {sub.supplierNames.length > 0 && (
-        <div className="hidden sm:flex items-center gap-1 shrink-0">
-          {sub.supplierNames.slice(0, 2).map((s) => (
-            <span
-              key={s}
-              className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-[#8b8d96] border border-white/5"
-            >
-              {s}
-            </span>
-          ))}
-          {sub.supplierCount > 2 && (
-            <span className="text-[10px] text-[#8b8d96]">
-              +{sub.supplierCount - 2}
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Score */}
-      <div className="w-28 shrink-0">
+      {/* Match Score row */}
+      <div className="ml-6 flex flex-col gap-0.5">
+        <span className="text-[9px] font-semibold uppercase tracking-widest text-[#8b8d96]">Procura IQ Match Score</span>
         <ScoreBar score={sub.score} delay={delay + 0.1} />
+      </div>
+
+      {/* Bottom row: enrichment fields */}
+      <div className="flex items-center gap-3 ml-6">
+        {/* Location + distance */}
+        {sub.location && (
+          <span className="text-[10px] text-[#8b8d96] flex items-center gap-1">
+            <span>📍</span>
+            {sub.location}
+            {sub.distance != null && (
+              <span className="text-[#8b8d96]/60">· {sub.distance.toLocaleString()} km</span>
+            )}
+          </span>
+        )}
+
+        {/* Grade badges */}
+        <div className="flex items-center gap-2 ml-auto shrink-0">
+          <GradeBadge label="Spherecast Quality" grade={sub.qualityScore} />
+          <GradeBadge label="Sustainability Score" grade={sub.sustainabilityScore} />
+        </div>
       </div>
     </motion.div>
   );
