@@ -3,27 +3,8 @@
 import { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { motion, AnimatePresence } from 'framer-motion';
-
-interface SubstituteResult {
-  candidateId: number;
-  candidateSku: string;
-  score: number;
-  supplierNames: string[];
-  supplierCount: number;
-}
-
-interface IngredientMatch {
-  ingredient: string;
-  matchedProductId: number | null;
-  matchedSku: string | null;
-  matchScore: number;
-  substitutes: SubstituteResult[];
-}
-
-interface AnalyzeResult {
-  ingredients: string[];
-  matches: IngredientMatch[];
-}
+import { AnalyzeResult, IngredientMatch, SubstituteResult } from '@/lib/types';
+import ChatBot from '@/components/ChatBot';
 
 function ScoreBar({ score, delay = 0 }: { score: number; delay?: number }) {
   const pct = Math.round(score * 100);
@@ -565,6 +546,7 @@ export default function Home() {
           )}
         </AnimatePresence>
       </div>
+      <ChatBot result={result} />
     </main>
   );
 }
