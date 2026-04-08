@@ -1,0 +1,570 @@
+'use client';
+
+import { useState, useCallback } from 'react';
+import { useDropzone } from 'react-dropzone';
+import { motion, AnimatePresence } from 'framer-motion';
+
+interface SubstituteResult {
+  candidateId: number;
+  candidateSku: string;
+  score: number;
+  supplierNames: string[];
+  supplierCount: number;
+}
+
+interface IngredientMatch {
+  ingredient: string;
+  matchedProductId: number | null;
+  matchedSku: string | null;
+  matchScore: number;
+  substitutes: SubstituteResult[];
+}
+
+interface AnalyzeResult {
+  ingredients: string[];
+  matches: IngredientMatch[];
+}
+
+function ScoreBar({ score, delay = 0 }: { score: number; delay?: number }) {
+  const pct = Math.round(score * 100);
+  const color = pct >= 80 ? '#4ade80' : pct >= 50 ? '#4d65ff' : '#8b8d96';
+  return (
+    <div className="flex items-center gap-2">
+      <div className="flex-1 h-[3px] bg-white/5 rounded-full overflow-hidden">
+        <motion.div
+          className="h-full rounded-full"
+          style={{ backgroundColor: color }}
+          initial={{ width: 0 }}
+          animate={{ width: `${pct}%` }}
+          transition={{ duration: 0.7, ease: 'easeOut', delay }}
+        />
+      </div>
+      <span
+        className="text-xs font-mono w-8 text-right tabular-nums"
+        style={{ color }}
+      >
+        {pct}%
+      </span>
+    </div>
+  );
+}
+
+function SubstituteRow({
+  sub,
+  rank,
+  delay,
+}: {
+  sub: SubstituteResult;
+  rank: number;
+  delay: number;
+}) {
+  const pct = Math.round(sub.score * 100);
+  const isExact = pct >= 90;
+  const isHigh = pct >= 60;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, x: -8 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay, duration: 0.25 }}
+      className="group flex items-center gap-3 px-3 py-2.5 rounded-lg transition-colors"
+      style={{
+        background: isExact
+          ? 'rgba(77,101,255,0.07)'
+          : 'rgba(255,255,255,0.02)',
+        border: `1px solid ${isExact ? 'rgba(77,101,255,0.25)' : 'rgba(255,255,255,0.05)'}`,
+      }}
+    >
+      {/* Rank */}
+      <span className="text-[10px] font-mono text-[#8b8d96] w-4 shrink-0">
+        #{rank}
+      </span>
+
+      {/* SKU */}
+      <span className="font-mono text-xs text-[#e7e8eb] flex-1 truncate leading-none">
+        {sub.candidateSku}
+      </span>
+
+      {/* Suppliers */}
+      {sub.supplierNames.length > 0 && (
+        <div className="hidden sm:flex items-center gap-1 shrink-0">
+          {sub.supplierNames.slice(0, 2).map((s) => (
+            <span
+              key={s}
+              className="text-[10px] px-1.5 py-0.5 rounded bg-white/5 text-[#8b8d96] border border-white/5"
+            >
+              {s}
+            </span>
+          ))}
+          {sub.supplierCount > 2 && (
+            <span className="text-[10px] text-[#8b8d96]">
+              +{sub.supplierCount - 2}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Score */}
+      <div className="w-28 shrink-0">
+        <ScoreBar score={sub.score} delay={delay + 0.1} />
+      </div>
+    </motion.div>
+  );
+}
+
+function IngredientCard({
+  match,
+  index,
+}: {
+  match: IngredientMatch;
+  index: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const hasMatch = match.matchedProductId !== null;
+  const hasSubs = match.substitutes.length > 0;
+  const topScore = match.substitutes[0]?.score ?? 0;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.04, duration: 0.35 }}
+      className="rounded-xl overflow-hidden"
+      style={{
+        background: '#0f1014',
+        border: '1px solid rgba(255,255,255,0.07)',
+      }}
+    >
+      {/* Header row */}
+      <button
+        className="w-full text-left px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors"
+        onClick={() => setOpen((o) => !o)}
+      >
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          {/* Status dot */}
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{
+              background: hasMatch
+                ? topScore >= 0.8
+                  ? '#4ade80'
+                  : '#4d65ff'
+                : '#8b8d96',
+              boxShadow: hasMatch
+                ? topScore >= 0.8
+                  ? '0 0 6px rgba(74,222,128,0.6)'
+                  : '0 0 6px rgba(77,101,255,0.6)'
+                : 'none',
+            }}
+          />
+          {/* Name */}
+          <span className="text-sm font-medium text-[#e7e8eb] truncate">
+            {match.ingredient}
+          </span>
+          {/* Matched SKU */}
+          {hasMatch && (
+            <span
+              className="hidden sm:inline text-[10px] font-mono px-2 py-0.5 rounded truncate max-w-[180px]"
+              style={{
+                color: '#4d65ff',
+                background: 'rgba(77,101,255,0.1)',
+                border: '1px solid rgba(77,101,255,0.2)',
+              }}
+            >
+              {match.matchedSku}
+            </span>
+          )}
+          {!hasMatch && (
+            <span className="text-[10px] text-[#8b8d96]">no DB match</span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          {hasSubs && (
+            <span className="text-xs text-[#8b8d96]">
+              {match.substitutes.length} sub{match.substitutes.length !== 1 ? 's' : ''}
+            </span>
+          )}
+          <motion.span
+            className="text-[#8b8d96] text-[10px]"
+            animate={{ rotate: open ? 180 : 0 }}
+            transition={{ duration: 0.2 }}
+          >
+            ▼
+          </motion.span>
+        </div>
+      </button>
+
+      {/* Expanded body */}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            key="body"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: 'easeInOut' }}
+            className="overflow-hidden"
+          >
+            <div
+              className="px-4 pb-3 pt-2 space-y-1.5"
+              style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}
+            >
+              {hasSubs ? (
+                match.substitutes.map((sub, i) => (
+                  <SubstituteRow
+                    key={sub.candidateId}
+                    sub={sub}
+                    rank={i + 1}
+                    delay={i * 0.05}
+                  />
+                ))
+              ) : (
+                <p className="text-xs text-[#8b8d96] py-1">
+                  No substitutes found above threshold.
+                </p>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
+export default function Home() {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<AnalyzeResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const onDrop = useCallback((files: File[]) => {
+    const file = files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => setPreview(reader.result as string);
+    reader.readAsDataURL(file);
+    setResult(null);
+    setError(null);
+  }, []);
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: { 'image/jpeg': [], 'image/png': [], 'image/webp': [] },
+    maxFiles: 1,
+  });
+
+  async function analyze() {
+    if (!preview) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [header, data] = preview.split(',');
+      const mimeType = header.match(/data:(.*?);/)?.[1] ?? 'image/png';
+      const res = await fetch('/api/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: data, mimeType }),
+      });
+      const json = await res.json();
+      if (json.error) throw new Error(json.error);
+      setResult(json);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const matchedCount =
+    result?.matches.filter((m) => m.matchedProductId !== null).length ?? 0;
+  const subsCount =
+    result?.matches.reduce((s, m) => s + m.substitutes.length, 0) ?? 0;
+
+  return (
+    <main
+      className="min-h-screen relative overflow-x-hidden"
+      style={{ background: '#0d0e11', color: '#e7e8eb' }}
+    >
+      {/* Background radial glow */}
+      <div
+        className="fixed pointer-events-none"
+        style={{
+          top: '-10%',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          width: 700,
+          height: 400,
+          background:
+            'radial-gradient(ellipse at center, rgba(77,101,255,0.12) 0%, transparent 70%)',
+          filter: 'blur(40px)',
+        }}
+      />
+
+      <div className="relative max-w-2xl mx-auto px-4 py-14 space-y-10">
+
+        {/* ── Header ── */}
+        <motion.div
+          initial={{ opacity: 0, y: -14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="space-y-2"
+        >
+          <div className="flex items-center gap-3">
+            {/* Sphere logo */}
+            <div
+              className="w-8 h-8 rounded-full shrink-0"
+              style={{
+                background:
+                  'radial-gradient(circle at 35% 35%, #9AC8FF, #4d65ff 60%, #2a3eb1)',
+                boxShadow: '0 0 24px rgba(77,101,255,0.5)',
+              }}
+            />
+            <h1
+              className="text-2xl font-semibold tracking-tight"
+              style={{ letterSpacing: '-0.02em' }}
+            >
+              Procura IQ
+            </h1>
+          </div>
+          <p className="text-sm ml-11" style={{ color: '#8b8d96' }}>
+            AI-powered raw material sourcing intelligence
+          </p>
+        </motion.div>
+
+        {/* ── Upload + Preview ── */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.08 }}
+          className={`grid gap-3 ${preview ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}
+        >
+          {/* Drop zone */}
+          <div
+            {...getRootProps()}
+            className="relative rounded-2xl p-8 text-center cursor-pointer transition-all duration-300 select-none"
+            style={{
+              border: isDragActive
+                ? '1.5px solid rgba(77,101,255,0.7)'
+                : '1.5px dashed rgba(255,255,255,0.1)',
+              background: isDragActive
+                ? 'rgba(77,101,255,0.08)'
+                : 'rgba(255,255,255,0.01)',
+              boxShadow: isDragActive
+                ? '0 0 40px rgba(77,101,255,0.15), inset 0 0 20px rgba(77,101,255,0.05)'
+                : 'none',
+            }}
+            onMouseEnter={(e) => {
+              if (!isDragActive)
+                (e.currentTarget as HTMLElement).style.borderColor =
+                  'rgba(77,101,255,0.35)';
+            }}
+            onMouseLeave={(e) => {
+              if (!isDragActive)
+                (e.currentTarget as HTMLElement).style.borderColor =
+                  'rgba(255,255,255,0.1)';
+            }}
+          >
+            <input {...getInputProps()} />
+            <motion.div
+              animate={{ y: isDragActive ? -4 : 0 }}
+              transition={{ duration: 0.2 }}
+              className="space-y-3"
+            >
+              <div
+                className="mx-auto w-10 h-10 rounded-xl flex items-center justify-center text-lg"
+                style={{
+                  background: 'rgba(77,101,255,0.15)',
+                  border: '1px solid rgba(77,101,255,0.25)',
+                }}
+              >
+                ↑
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-medium" style={{ color: '#e7e8eb' }}>
+                  {isDragActive ? 'Drop it here' : 'Drop a product label'}
+                </p>
+                <p className="text-xs" style={{ color: '#8b8d96' }}>
+                  JPEG · PNG · WebP
+                </p>
+              </div>
+            </motion.div>
+          </div>
+
+          {/* Preview */}
+          <AnimatePresence>
+            {preview && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.25 }}
+                className="relative rounded-2xl overflow-hidden"
+                style={{ border: '1px solid rgba(255,255,255,0.08)' }}
+              >
+                <img
+                  src={preview}
+                  alt="Preview"
+                  className="w-full h-full object-contain"
+                  style={{ maxHeight: 200, background: 'rgba(255,255,255,0.02)' }}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+
+        {/* ── Analyze button ── */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.15 }}
+        >
+          <button
+            onClick={analyze}
+            disabled={!preview || loading}
+            className="relative w-full py-3 px-6 rounded-xl text-sm font-medium text-white overflow-hidden transition-all duration-300 disabled:opacity-40 disabled:cursor-not-allowed"
+            style={{
+              background:
+                'linear-gradient(135deg, #4d65ff 0%, #3a50d9 100%)',
+              boxShadow:
+                preview && !loading
+                  ? '0 0 0 1px rgba(77,101,255,0.4), 0 8px 32px rgba(77,101,255,0.25)'
+                  : 'none',
+            }}
+            onMouseEnter={(e) => {
+              if (preview && !loading)
+                (e.currentTarget as HTMLElement).style.boxShadow =
+                  '0 0 0 1px rgba(77,101,255,0.6), 0 8px 40px rgba(77,101,255,0.35)';
+            }}
+            onMouseLeave={(e) => {
+              if (preview && !loading)
+                (e.currentTarget as HTMLElement).style.boxShadow =
+                  '0 0 0 1px rgba(77,101,255,0.4), 0 8px 32px rgba(77,101,255,0.25)';
+            }}
+          >
+            {/* Shimmer on hover */}
+            <span
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.12) 50%, transparent 60%)',
+                backgroundSize: '200% 100%',
+                animation: loading ? 'shimmer 1.5s linear infinite' : 'none',
+              }}
+            />
+            <span className="relative flex items-center justify-center gap-2">
+              {loading ? (
+                <>
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border-2"
+                    style={{
+                      borderColor: 'rgba(255,255,255,0.3)',
+                      borderTopColor: 'white',
+                      animation: 'spin 0.8s linear infinite',
+                      display: 'inline-block',
+                    }}
+                  />
+                  Analyzing…
+                </>
+              ) : (
+                <>
+                  Extract Ingredients & Find Substitutes
+                  <span style={{ opacity: 0.7 }}>→</span>
+                </>
+              )}
+            </span>
+          </button>
+        </motion.div>
+
+        {/* ── Error ── */}
+        <AnimatePresence>
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-xl px-4 py-3 text-sm"
+              style={{
+                background: 'rgba(255,77,77,0.06)',
+                border: '1px solid rgba(255,77,77,0.2)',
+                color: '#ff8080',
+              }}
+            >
+              {error}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── Results ── */}
+        <AnimatePresence>
+          {result && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3 }}
+              className="space-y-5"
+            >
+              {/* Stats row */}
+              <motion.div
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35 }}
+                className="flex flex-wrap gap-2"
+              >
+                {[
+                  { value: result.ingredients.length, label: 'ingredients' },
+                  { value: matchedCount, label: 'matched in DB' },
+                  { value: subsCount, label: 'substitutes' },
+                ].map((s) => (
+                  <div
+                    key={s.label}
+                    className="flex items-baseline gap-1.5 px-3 py-1.5 rounded-lg text-xs"
+                    style={{
+                      background: 'rgba(255,255,255,0.03)',
+                      border: '1px solid rgba(255,255,255,0.07)',
+                    }}
+                  >
+                    <span
+                      className="font-semibold font-mono text-sm"
+                      style={{ color: '#4d65ff' }}
+                    >
+                      {s.value}
+                    </span>
+                    <span style={{ color: '#8b8d96' }}>{s.label}</span>
+                  </div>
+                ))}
+              </motion.div>
+
+              {/* Divider label */}
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex-1 h-px"
+                  style={{ background: 'rgba(255,255,255,0.06)' }}
+                />
+                <span className="text-[10px] uppercase tracking-widest" style={{ color: '#8b8d96' }}>
+                  Ingredients
+                </span>
+                <div
+                  className="flex-1 h-px"
+                  style={{ background: 'rgba(255,255,255,0.06)' }}
+                />
+              </div>
+
+              {/* Cards */}
+              <div className="space-y-2">
+                {result.matches.map((match, i) => (
+                  <IngredientCard
+                    key={match.ingredient + i}
+                    match={match}
+                    index={i}
+                  />
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </main>
+  );
+}
