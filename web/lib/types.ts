@@ -18,9 +18,24 @@ export interface IngredientMatch {
   substitutes: SubstituteResult[];
 }
 
+export interface AnalyzeRecommendation {
+  title: string;
+  recommendation: string;
+  rationale: string;
+  impactedIngredients: string[];
+}
+
+export interface AnalyzeInsights {
+  headline: string;
+  summary: string;
+  signals: string[];
+  recommendations: AnalyzeRecommendation[];
+}
+
 export interface AnalyzeResult {
   ingredients: string[];
   matches: IngredientMatch[];
+  insights?: AnalyzeInsights | null;
 }
 
 export type WeightLevel = 'low' | 'medium' | 'high';

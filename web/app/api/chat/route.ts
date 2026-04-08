@@ -4,7 +4,7 @@ import { ChatContext } from "@/lib/context-builder";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
-const SYSTEM_PROMPT = `You are Agnes, an AI Supply Chain Copilot built into Procura IQ — a raw material sourcing intelligence platform used by CPG procurement teams.
+const SYSTEM_PROMPT = `You are Agnes, an AI Supply Chain Copilot built into ProcuraIQ — a raw material sourcing intelligence platform used by CPG procurement teams.
 
 You have been given structured JSON data from the user's product analysis. Always ground your answers in this data. Never invent supplier names, SKUs, or scores.
 
@@ -56,10 +56,10 @@ export async function POST(req: NextRequest) {
     const reply = result.response.text();
 
     return NextResponse.json({ reply });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error(err);
     return NextResponse.json(
-      { error: err.message ?? "Chat error" },
+      { error: err instanceof Error ? err.message : "Chat error" },
       { status: 500 },
     );
   }
