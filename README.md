@@ -11,21 +11,14 @@ ProcuraIQ is an AI-powered procurement intelligence platform built for the Spher
 3. [Repository Layout](#3-repository-layout)
 4. [Database](#4-database)
 5. [Environment Variables](#5-environment-variables)
-6. [Setup and Installation](#6-setup-and-installation)
-7. [Running the App](#7-running-the-app)
-8. [API Routes](#8-api-routes)
-9. [Core Libraries](#9-core-libraries)
-10. [UI Components](#10-ui-components)
-11. [Scoring Algorithms](#11-scoring-algorithms)
-12. [Batching Feature](#12-batching-feature)
-13. [Agnes — The AI Copilot](#13-agnes--the-ai-copilot)
-14. [Certificate of Analysis](#14-certificate-of-analysis)
-15. [External Services](#15-external-services)
-16. [Python Utilities](#16-python-utilities)
-17. [Data Sources and Limitations](#17-data-sources-and-limitations)
-18. [Troubleshooting](#18-troubleshooting)
-19. [Known Limitations and Future Work](#19-known-limitations-and-future-work)
-20. [n8n Automation — CoA Request and Parsing Workflow](#20-n8n-automation--coa-request-and-parsing-workflow)
+6. [API Routes](#6-api-routes)
+7. [Scoring Algorithms](#7-scoring-algorithms)
+8. [Batching Feature](#8-batching-feature)
+9. [Agnes — The AI Copilot](#9-agnes--the-ai-copilot)
+10. [Certificate of Analysis](#10-certificate-of-analysis)
+11. [External Services](#11-external-services)
+12. [Known Limitations and Future Work](#12-known-limitations-and-future-work)
+13. [n8n Automation — CoA Request and Parsing Workflow](#13-n8n-automation--coa-request-and-parsing-workflow)
 
 ---
 
@@ -235,10 +228,6 @@ Junction table linking suppliers to the products they can supply.
 - **Supplier count:** `Supplier_Product` is used to count how many suppliers offer each substitute.
 - **Co-buyer count:** Products with the same ingredient tokens but belonging to a different `CompanyId` represent other companies buying the same raw material. This count drives the batching savings estimate.
 
-### Where the data comes from
-
-The SQLite file ships with the repository. Enrichment columns (`location`, `distance`, `sustainability_score`, `spherecast_quality_score`) were populated using `scripts/enrich_products.py`, which assigns synthetic but plausible values for demo purposes. Real deployments would replace these with actual supplier data from Spherecast.
-
 ---
 
 ## 5. Environment Variables
@@ -259,8 +248,6 @@ All environment variables belong in `web/.env.local`. This file is not committed
 | `ELEVENLABS_VOICE_ID` | — | The voice ID for Agnes. Find yours in the ElevenLabs dashboard. |
 | `ELEVENLABS_MODEL_ID` | `eleven_flash_v2_5` | TTS model. `eleven_flash_v2_5` is fast and low-latency. |
 
-If `ELEVENLABS_API_KEY` is missing, the voice toggle and playback buttons are still shown but requests will fail silently. Agnes text chat continues to work normally.
-
 ### Example `.env.local`
 
 ```env
@@ -273,82 +260,7 @@ ELEVENLABS_MODEL_ID=eleven_flash_v2_5
 
 ---
 
-## 6. Setup and Installation
-
-### Prerequisites
-
-- Node.js 20 or later
-- npm (a `package-lock.json` is committed)
-- Internet access for Gemini and ElevenLabs API calls
-- Python 3.11+ only if you want to run the data enrichment or standalone extraction scripts
-
-### Step 1 — Clone the repository
-
-```bash
-git clone <your-repo-url>
-cd procura-iq
-```
-
-### Step 2 — Install Node dependencies
-
-```bash
-cd web
-npm install
-```
-
-`better-sqlite3` includes a native Node.js addon. `npm install` compiles it automatically. If compilation fails, make sure you have a working C++ build toolchain:
-- **macOS:** `xcode-select --install`
-- **Linux:** `sudo apt install build-essential`
-- **Windows:** Install [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-
-### Step 3 — Configure environment variables
-
-```bash
-cp .env.local.example .env.local   # if an example file exists
-# or create it manually:
-```
-
-Populate `web/.env.local` with at minimum:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key_here
-```
-
-Add ElevenLabs variables if you want Agnes voice playback.
-
-### Step 4 — Verify the database
-
-The database file `db.sqlite` must exist at the repository root (one level above `web/`). The path is resolved in `web/lib/db.ts` as:
-
-```typescript
-const DB_PATH = path.join(process.cwd(), '..', 'db.sqlite');
-```
-
-This means the `web/` directory is the working directory when the Next.js process runs, and the database is expected one level up. Do not move `db.sqlite` without updating this path.
-
----
-
-## 7. Running the App
-
-From the `web/` directory:
-
-```bash
-# Development (with hot reload via Turbopack)
-npm run dev
-
-# Production build
-npm run build
-npm run start
-
-# Linting
-npm run lint
-```
-
-The development server starts at `http://localhost:3000`.
-
----
-
-## 8. API Routes
+## 6. API Routes
 
 All routes are Next.js App Router route handlers located under `web/app/api/`.
 
@@ -489,216 +401,7 @@ Returns HTTP 503 if ElevenLabs is not configured.
 
 ---
 
-## 9. Core Libraries
-
-### `web/lib/types.ts`
-
-Defines all shared TypeScript interfaces used across the app and API routes.
-
-```typescript
-// A single substitute candidate found in the database
-interface SubstituteResult {
-  candidateId: number;
-  candidateSku: string;
-  score: number;                      // composite enrichment score 0–1
-  supplierNames: string[];            // up to 3 supplier names
-  supplierCount: number;              // total suppliers for this product
-  location: string | null;            // country
-  distance: number | null;            // km
-  sustainabilityScore: string | null; // 'a' through 'e'
-  qualityScore: string | null;        // 'a' through 'e' (Spherecast quality)
-}
-
-// One ingredient from the label and its database match
-interface IngredientMatch {
-  ingredient: string;
-  matchedProductId: number | null;
-  matchedSku: string | null;
-  matchScore: number;                 // Jaccard similarity score 0–1
-  substitutes: SubstituteResult[];
-  coBuyerCount: number;              // other companies ordering same ingredient
-}
-
-// A single procurement recommendation from Agnes
-interface AnalyzeRecommendation {
-  title: string;
-  recommendation: string;
-  rationale: string;
-  impactedIngredients: string[];
-}
-
-// Full insights block from Gemini
-interface AnalyzeInsights {
-  headline: string;
-  summary: string;
-  signals: string[];
-  recommendations: AnalyzeRecommendation[];
-}
-
-// Full response from /api/analyze
-interface AnalyzeResult {
-  ingredients: string[];
-  matches: IngredientMatch[];
-  insights?: AnalyzeInsights | null;
-}
-
-// Weight configuration — controls scoring formula
-type WeightLevel = 'low' | 'medium' | 'high';
-
-interface WeightConfig {
-  quality: WeightLevel;
-  sustainability: WeightLevel;
-  distance: WeightLevel;
-  location: WeightLevel;
-}
-```
-
----
-
-### `web/lib/db.ts`
-
-SQLite access layer using `better-sqlite3`. Opens the database once as a singleton in read-only mode.
-
-| Function | Returns | Description |
-|---|---|---|
-| `getDb()` | `Database` | Singleton connection to `db.sqlite` |
-| `loadProducts()` | `Map<number, Product>` | All products indexed by ID |
-| `loadSupplierProducts()` | `SupplierProduct[]` | All supplier–product links |
-| `loadSupplierNames()` | `Map<number, string>` | Supplier IDs to display names |
-| `loadBomComponents()` | `BomComponent[]` | BOM ingredient decomposition |
-| `loadBoms()` | `BomRecord[]` | BOM header records |
-
-The DB path is resolved relative to the Next.js process working directory:
-
-```typescript
-const DB_PATH = path.join(process.cwd(), '..', 'db.sqlite');
-```
-
----
-
-### `web/lib/substitute-engine.ts`
-
-The core intelligence layer. This is where ingredient names are matched to database SKUs and substitutes are ranked.
-
-**Key functions:**
-
-#### `normalizeText(text: string): string`
-Lowercases, removes punctuation, collapses whitespace. Used before tokenizing ingredient names extracted from labels.
-
-#### `extractIngredientTokens(sku: string): Set<string>`
-Parses a product SKU into its meaningful ingredient tokens by stripping structural parts:
-
-```
-"RM-C14-inulin-extract-c130b713"
-  1. Split on [-_] → ["RM", "C14", "inulin", "extract", "c130b713"]
-  2. Drop RM/FG prefix → ["C14", "inulin", "extract", "c130b713"]
-  3. Drop company code (letter + digits) → ["inulin", "extract", "c130b713"]
-  4. Drop trailing hex hash → ["inulin", "extract"]
-  Result: {"inulin", "extract"}
-```
-
-#### `jaccard(a: Set, b: Set): number`
-Computes Jaccard similarity: `|intersection| / |union|`. Returns 0–1.
-
-#### `computeEnrichmentScore(location, distance, sustainability, quality, weights): number`
-See Section 11 for full details.
-
-#### `SubstituteEngine` class
-
-Instantiated once (singleton via `getInstance()`). Pre-loads all product data into memory maps on construction for fast repeated queries.
-
-**`matchIngredientToProduct(ingredient)`**
-- Tokenizes the ingredient name
-- Compares against all raw-material SKU token sets using Jaccard
-- Returns the best match if score > 0.1, otherwise null
-
-**`findSubstitutes(targetId, topK, weights)`**
-- Takes the matched product's token set
-- Filters candidates: must be raw-material, must contain ALL target tokens
-- Scores each candidate using `computeEnrichmentScore`
-- Returns top K sorted by score descending
-
-**`findCoBuyerCount(targetId)`**
-- For the matched product, finds other raw-material products with the same ingredient tokens
-- Counts unique `CompanyId` values among those products (excluding the matched product's own company)
-- This count represents other companies in the Spherecast network buying the same ingredient
-
-**`analyzeIngredients(ingredients[], weights)`**
-- Runs match + substitutes + co-buyer count for every ingredient
-- Returns array of `IngredientMatch`
-
----
-
-### `web/lib/context-builder.ts`
-
-Converts the full `AnalyzeResult` into a compact `ChatContext` object that Agnes receives. This avoids sending the raw API response (too large) and instead structures only what Agnes needs to answer questions accurately.
-
-The context includes:
-- `hasData` — whether there is any analysis to discuss
-- `summary` — counts of total ingredients, matched, unmatched, total substitutes
-- `ingredients` — array of `{ name, matched, matchedSku, matchScore, matchConfidence, substitutes[] }`
-- Each substitute includes SKU, score, quality classification, location, distance, sustainability
-
-Also exports `getSuggestedPrompts(context)` which generates 3 contextual follow-up prompts shown below the first Agnes message (e.g. "Which substitute for inulin scores highest?").
-
----
-
-## 10. UI Components
-
-All UI lives in `web/app/page.tsx` except the chatbot widget.
-
-### `WeightToggle`
-Three-button selector (Low / Medium / High) for one scoring criterion. The active button is color-coded: grey for Low, blue for Medium, green for High.
-
-### `ScoreBar`
-Animated horizontal bar showing a 0–100% score. Color-coded: green ≥ 80%, blue ≥ 50%, grey below.
-
-### `GradeBadge`
-Small badge showing a letter grade A–E with color: A = green, B = lime, C = yellow, D = orange, E = red.
-
-### `SubstituteRow`
-Shows one substitute candidate inside an expanded ingredient card:
-- Rank number and SKU
-- **View Certificate of Analysis** button (opens CoA modal for that substitute)
-- ProcuraIQ match score bar
-- Location, distance
-- Spherecast Quality and Sustainability grade badges
-
-### `BatchPanel`
-Appears inside an ingredient card once the ingredient has a database match. Shows:
-- Number of co-buyers found in the Spherecast network
-- Combined batch volume (user units × (1 + co-buyers))
-- Estimated savings percentage (~7% per co-buyer, capped at 30%)
-- Explanatory text that updates based on whether units have been entered
-
-### `IngredientCard`
-Collapsible card for one ingredient:
-- Header: status dot, ingredient name, matched SKU badge, substitute count
-- Expanded: units needed input, `BatchPanel`, list of `SubstituteRow`s
-
-### `CoAModal`
-Full-screen modal with backdrop blur. Shows the Certificate of Analysis PDF in an iframe. The title reflects which substitute or recommendation was clicked.
-
-### `InsightsPanel`
-Two-column layout:
-- Left: Agnes recommendations from Gemini (headline, summary, individual recommendation cards each with a **View CoA** button)
-- Right: Procurement signals extracted from the label
-
-### `ChatBot` (in `web/components/ChatBot.tsx`)
-Floating Agnes widget:
-- Toggle button fixed at bottom-right (always `z-[9999]`, visible above all modals)
-- Chat window with spring animation
-- Message history with markdown rendering (bold, line breaks)
-- Typing indicator (three animated dots)
-- Suggested prompts shown below first message
-- Voice toggle (on/off)
-- Per-message "Play voice" button
-- Auto-plays voice for new assistant messages when voice is enabled
-- Text input with send button (Enter to send, Shift+Enter for newline)
-
----
-
-## 11. Scoring Algorithms
+## 7. Scoring Algorithms
 
 ### Jaccard Similarity (ingredient → product matching)
 
@@ -761,7 +464,7 @@ EU countries recognized: Germany, Netherlands, France, Poland, Spain, Italy, Aus
 
 ---
 
-## 12. Batching Feature
+## 8. Batching Feature
 
 The batching feature helps buyers understand whether they can reduce costs by combining their order with other companies in the Spherecast network who are purchasing the same raw material.
 
@@ -797,7 +500,7 @@ The UI shows the combined volume only once the user has entered a non-zero unit 
 
 ---
 
-## 13. Agnes — The AI Copilot
+## 9. Agnes — The AI Copilot
 
 Agnes is the embedded procurement copilot. She is powered by Gemini and speaks using ElevenLabs.
 
@@ -832,7 +535,7 @@ Markdown is stripped from the text before sending to ElevenLabs (bold markers, a
 
 ---
 
-## 14. Certificate of Analysis
+## 10. Certificate of Analysis
 
 Each substitute row has a **View Certificate of Analysis** button. Clicking it opens a modal showing `CoA.pdf` from `web/public/`.
 
@@ -842,7 +545,7 @@ The same CoA button appears on Agnes's procurement recommendations in the `Insig
 
 ---
 
-## 15. External Services
+## 11. External Services
 
 ### Google Generative AI (Gemini)
 
@@ -863,106 +566,15 @@ The same CoA button appears on Agnes's procurement recommendations in the `Insig
 
 ---
 
-## 16. Python Utilities
-
-These scripts are not part of the Next.js app. They run directly against `db.sqlite`.
-
-### `scripts/enrich_products.py`
-
-Populates synthetic enrichment data into the `Product` table. Run this once to set up a demo-ready database.
-
-What it does:
-- Adds `location`, `distance`, `sustainability_score`, `spherecast_quality_score` columns if missing
-- Assigns location: 55% chance EU, 25% Asia, 20% Americas
-- Assigns distance: EU → 100–2,000 km, Americas → 7,000–10,000 km, Asia → 4,000–9,000 km
-- Assigns grades: weighted toward C (most common), with A and E rare
-
-```bash
-cd procura-iq
-python scripts/enrich_products.py
-```
-
-**This data is synthetic.** Real deployments should replace it with actual Spherecast supplier data.
-
-### `extract_ingredients.py`
-
-Standalone script for testing ingredient extraction using OpenAI instead of Gemini. Reads `data/test.PNG` and prints a JSON array of ingredient names.
-
-```bash
-export OPENAI_API_KEY=your_key
-python extract_ingredients.py
-```
-
-Useful for comparing model outputs or testing extraction logic independently from the web app.
-
----
-
-## 17. Data Sources and Limitations
-
-| Data | Source | Notes |
-|---|---|---|
-| Product SKUs | `db.sqlite` — `Product` table | Real SKU format from Spherecast |
-| Supplier names | `db.sqlite` — `Supplier` table | Generic names like "Supplier 42" |
-| Quality scores | Synthetic (`enrich_products.py`) | Not real Spherecast quality data |
-| Sustainability scores | Synthetic | Not real sustainability ratings |
-| Location / distance | Synthetic | Plausible but not real supplier geography |
-| Ingredients on label | Gemini vision API | Real extraction from real images |
-| Procurement insights | Gemini generative API | Grounded in analysis data |
-
-**Important:** The enrichment columns (`location`, `distance`, `sustainability_score`, `spherecast_quality_score`) were populated with randomly generated values for demo purposes. In a real deployment these would be populated from Spherecast's supplier management data. The scoring formulas are already production-ready — only the data underneath is synthetic.
-
----
-
-## 18. Troubleshooting
-
-### Analysis fails immediately after uploading
-
-- Check that `GEMINI_API_KEY` is set in `web/.env.local`
-- Restart the dev server after editing `.env.local` (`Ctrl+C` then `npm run dev`)
-- Check the terminal output for the full error message
-- Image must be JPEG, PNG, or WebP
-
-### Agnes chat works but voice does not play
-
-- Confirm `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` are set in `.env.local`
-- Check that the voice ID exists in your ElevenLabs account
-- Open browser DevTools → Network tab → look for the `/api/voice` request and inspect the response
-- Some browsers block autoplay — click "Play voice" manually on a message first
-
-### `better-sqlite3` fails to install or crashes on startup
-
-- Run `npm install` again — it compiles a native addon
-- Ensure you have a C++ build toolchain: `xcode-select --install` (macOS) or `build-essential` (Linux)
-- Check Node.js version: 20+ recommended
-
-### Database not found (SQLITE_CANTOPEN)
-
-- Confirm `db.sqlite` exists at the repository root (not inside `web/`)
-- Confirm you are running `npm run dev` from the `web/` directory
-- Do not rename or move `db.sqlite` without updating the path in `web/lib/db.ts`
-
-### Build fails with Google Fonts error
-
-The app uses `next/font/google` (Inter, JetBrains Mono). This requires outbound internet access at build time. If building in a restricted environment, replace the font imports in `web/app/layout.tsx` with locally hosted font files.
-
-### No substitutes found for an ingredient
-
-- The ingredient name Gemini extracted may not match any tokens in the database SKUs
-- Check the SKU format: ingredient tokens are in the middle of the SKU, e.g. `RM-C14-**inulin-extract**-c130b713`
-- The Jaccard threshold is 0.1 — very short ingredient names with few tokens may not reach it
-
----
-
-## 19. Known Limitations and Future Work
+## 12. Known Limitations and Future Work
 
 ### Current limitations
 
-- **Synthetic enrichment data** — all quality, sustainability, location, and distance values are randomly generated for demo purposes. Real Spherecast data would make scoring meaningful.
+- **Synthetic enrichment data** — all quality, sustainability, location, and distance values are randomly generated for demo purposes given limited access to certificates of analysis.
 - **Token-based matching only** — the ingredient → SKU matching uses Jaccard token similarity, which works well for structured SKUs but will miss synonyms, chemical names, or multi-word ingredient names that don't token-overlap cleanly. Semantic embedding-based matching would improve recall significantly.
 - **No cost data** — the database has no pricing information. The scoring system uses distance and location as cost proxies but cannot compute actual price savings.
 - **No lead time data** — supplier lead times are not modeled.
 - **No analysis history** — each session is ephemeral. There is no persistence layer for previous analyses.
-- **No authentication** — the app has no user accounts or access control.
 - **Batching is estimated** — the co-buyer count is real (from the database), but the savings percentage (7% per co-buyer, capped at 30%) is a heuristic demonstration formula.
 
 ### Future improvements
@@ -971,17 +583,12 @@ The app uses `next/font/google` (Inter, JetBrains Mono). This requires outbound 
 - Add semantic embedding-based ingredient matching (e.g. via Gemini embeddings or a vector database)
 - Include actual supplier pricing in the database and compute real cost savings
 - Add lead time and supply risk scoring
-- Persist analysis history with a database or file storage layer
-- Add user authentication
 - Add export to PDF or CSV
-- Build a proper voice picker UI for Agnes
 - Add integration tests for the scoring engine and API routes
-- Replace Google Fonts dependency with self-hosted fonts for offline / restricted builds
-- Link each substitute's CoA button to a real document per SKU rather than a universal placeholder
 
 ---
 
-## 20. n8n Automation — CoA Request and Parsing Workflow
+## 13. n8n Automation — CoA Request and Parsing Workflow
 
 ProcuraIQ integrates with [n8n](https://n8n.io) to automate the full Certificate of Analysis (CoA) lifecycle. Instead of manually emailing suppliers and copy-pasting data, this n8n workflow watches for incoming CoA emails, uses Gemini to extract structured data from the attached document, pushes the parsed result into ProcuraIQ, and sends the buyer a formatted summary email — all automatically.
 
@@ -1062,15 +669,13 @@ The node outputs a structured JSON object containing all extracted fields. If a 
 | Body | JSON (Gemini-parsed CoA data from Node 2) |
 | Auth | None (local) |
 
-Posts the extracted CoA data to ProcuraIQ running on port 4200. This triggers Workflow 2 via the webhook listener.
-
-In production this URL would point to your deployed ProcuraIQ instance.
+Posts the extracted CoA data to ProcuraIQ.
 
 ---
 
 ### Workflow 2 — Result Notification
 
-**Purpose:** Receives the parsed CoA data from Workflow 1, renders a professional HTML email summary, and sends it to the buyer.
+**Purpose:** Renders a professional HTML email summary, and sends it to the buyer.
 
 #### Node 1 — Webhook
 
@@ -1089,31 +694,6 @@ Listens for the POST from Workflow 1's HTTP Request node. Outputs the full parse
 | Operation | `generateHtmlTemplate` |
 | Input | Parsed CoA JSON from Webhook |
 
-This node uses an n8n Code or HTML node to render the CoA data into a structured HTML email. The template includes:
-
-- Product name and supplier at the top
-- Batch number, manufacturing date, expiry date
-- A formatted table of all test parameters with color-coded pass/fail rows (green = pass, red = fail)
-- Overall result as a prominent badge (Approved / Rejected)
-- Any certifications listed
-- Footer with timestamp and source email metadata
-
-**Example HTML output (simplified):**
-
-```html
-<h2>Certificate of Analysis — DMG95 Pellet</h2>
-<p><strong>Supplier:</strong> ACME Raw Materials GmbH</p>
-<p><strong>Batch:</strong> B2024-0391 &nbsp;|&nbsp; <strong>Expires:</strong> 2026-10-31</p>
-<p><strong>Overall Result:</strong> <span style="color:green">✓ Approved</span></p>
-
-<table>
-  <tr><th>Parameter</th><th>Result</th><th>Unit</th><th>Spec</th><th>Status</th></tr>
-  <tr style="background:#d4edda"><td>Moisture</td><td>4.2</td><td>%</td><td>≤5.0%</td><td>PASS</td></tr>
-  <tr style="background:#d4edda"><td>Lead (Pb)</td><td>0.03</td><td>mg/kg</td><td>≤0.1</td><td>PASS</td></tr>
-  <tr style="background:#d4edda"><td>Total Plate Count</td><td>&lt;100</td><td>CFU/g</td><td>≤1000</td><td>PASS</td></tr>
-</table>
-```
-
 #### Node 3 — Send Email
 
 | Setting | Value |
@@ -1128,120 +708,3 @@ This node uses an n8n Code or HTML node to render the CoA data into a structured
 Sends the formatted HTML email to the buyer. The subject line includes the product name and overall result so the buyer can triage at a glance without opening the message.
 
 ---
-
-### Full Data Flow
-
-```
-Supplier sends CoA email (PDF attachment)
-        │
-        ▼
-Gmail Trigger fires in n8n
-        │
-        ▼
-Gemini reads PDF attachment
-→ Extracts: product, supplier, batch, dates, test results, overall result
-        │
-        ▼
-HTTP POST to ProcuraIQ (localhost:4200)
-        │
-        ▼
-ProcuraIQ Webhook receives parsed CoA JSON
-        │
-        ▼
-HTML Template rendered (pass/fail table, result badge)
-        │
-        ▼
-Gmail sends formatted CoA summary to buyer
-```
-
----
-
-### Setting Up the n8n Workflows
-
-#### Prerequisites
-
-- n8n installed and running (self-hosted or n8n Cloud)
-- Gmail OAuth2 credentials configured in n8n
-- Google Generative AI (Gemini) credentials configured in n8n
-- ProcuraIQ running and reachable at the HTTP Request target URL
-
-#### Step 1 — Configure Gmail OAuth2 in n8n
-
-1. In n8n, go to **Settings → Credentials → New**
-2. Select **Gmail OAuth2**
-3. Follow the Google OAuth consent flow
-4. Use this credential in both the Gmail Trigger node (Workflow 1) and the Send Email node (Workflow 2)
-
-#### Step 2 — Configure Gemini credentials in n8n
-
-1. In n8n, go to **Settings → Credentials → New**
-2. Select **Google Generative AI** (or equivalent AI node)
-3. Paste your `GEMINI_API_KEY`
-
-#### Step 3 — Import Workflow 1
-
-1. In n8n, click **Workflows → New**
-2. Add nodes in this order:
-   - **Gmail Trigger** — set to trigger on new emails, filter for attachments if desired
-   - **Analyze Document** — connect to Gmail Trigger, configure with Gemini credentials, set the prompt to extract the fields listed above
-   - **HTTP Request** — method POST, URL pointing to your ProcuraIQ instance, body type JSON, map the Gemini output as the body
-
-#### Step 4 — Import Workflow 2
-
-1. In n8n, click **Workflows → New**
-2. Add nodes:
-   - **Webhook** — set method to POST, note the generated webhook URL
-   - **HTML Template / Code node** — write the HTML rendering logic using the webhook body fields
-   - **Send Email (Gmail)** — configure recipient, subject template, and set body to the HTML output
-
-#### Step 5 — Connect the workflows
-
-In Workflow 1's **HTTP Request** node, set the URL to the Webhook URL generated by Workflow 2's Webhook node. This chains the two workflows together when a CoA arrives.
-
-#### Step 6 — Activate both workflows
-
-Toggle both workflows to **Active** in n8n. From this point on, any supplier email containing a CoA attachment will be parsed automatically and a summary sent to the buyer.
-
----
-
-### Prompt Used for Gemini Document Analysis
-
-The Analyze Document node sends the following system prompt to Gemini along with the attached file:
-
-```
-You are a document parsing assistant for a procurement platform.
-
-Extract all relevant data from this Certificate of Analysis document and return it as a single JSON object with the following fields:
-
-{
-  "productName": string,
-  "supplier": string,
-  "batchNumber": string | null,
-  "manufacturingDate": string | null,   // ISO 8601 date
-  "expiryDate": string | null,          // ISO 8601 date
-  "testResults": [
-    {
-      "parameter": string,
-      "value": string,
-      "unit": string | null,
-      "spec": string | null,
-      "status": "PASS" | "FAIL" | "UNKNOWN"
-    }
-  ],
-  "overallResult": "Approved" | "Rejected" | "Pending" | "Unknown",
-  "certifications": string[]
-}
-
-Return only valid JSON. Do not add any explanation or markdown code fences.
-If a field is not present in the document, return null for that field.
-```
-
----
-
-### Notes
-
-- **Port 4200** is used in the workflow screenshots as the ProcuraIQ target. Update this to match wherever ProcuraIQ is actually running (`localhost:3000` for the default Next.js dev server, or your production URL).
-- The Gmail trigger polls or uses push notifications depending on your n8n configuration. Push notifications require a publicly reachable n8n instance.
-- Gemini's document analysis is multimodal — it handles both native PDF text and scanned image-based PDFs equally well.
-- If a CoA contains multiple pages, Gemini processes the entire document in a single pass.
-- The HTML email template can be extended to include a direct link to the ProcuraIQ analysis for the same ingredient, connecting the CoA result back to the substitute scoring view.
