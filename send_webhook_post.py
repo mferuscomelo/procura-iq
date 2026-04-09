@@ -7,10 +7,10 @@ headers = {
 }
 
 payload = {
-    "to": "procuraiq@gmail.com",
-    "supplier_name": "Test Supplier",
-    "product_id": "Test",
-    "product_name": "Test Product",
+    "to": "procuraiq.supplier@protonmail.com",
+    "supplier_name": "Ingredion",
+    "product_id": "270322",
+    "product_name": "GLYSTAR A-31 Polyol Solution",
 }
 
 response = requests.post(webhook_url, headers=headers, json=payload)
