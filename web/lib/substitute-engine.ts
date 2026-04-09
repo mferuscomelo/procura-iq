@@ -186,11 +186,31 @@ export class SubstituteEngine {
     return best && best.score > 0.1 ? best : null;
   }
 
+  /** Count other companies in the DB that also order the same ingredient */
+  findCoBuyerCount(targetId: number): number {
+    const targetProd = this.products.get(targetId);
+    if (!targetProd) return 0;
+    const targetToks = this.ingredientTokens.get(targetId) ?? new Set<string>();
+    if (targetToks.size === 0) return 0;
+
+    const companyIds = new Set<number>();
+    for (const [candId, prod] of this.products) {
+      if (candId === targetId) continue;
+      if (!this.isRawMaterial(candId)) continue;
+      if (prod.companyId == null || prod.companyId === targetProd.companyId) continue;
+      const candToks = this.ingredientTokens.get(candId) ?? new Set<string>();
+      if ([...targetToks].every(t => candToks.has(t))) {
+        companyIds.add(prod.companyId);
+      }
+    }
+    return companyIds.size;
+  }
+
   analyzeIngredients(ingredients: string[], weights: WeightConfig = DEFAULT_WEIGHTS): IngredientMatch[] {
     return ingredients.map(ingredient => {
       const match = this.matchIngredientToProduct(ingredient);
       if (!match) {
-        return { ingredient, matchedProductId: null, matchedSku: null, matchScore: 0, substitutes: [] };
+        return { ingredient, matchedProductId: null, matchedSku: null, matchScore: 0, substitutes: [], coBuyerCount: 0 };
       }
       return {
         ingredient,
@@ -198,6 +218,7 @@ export class SubstituteEngine {
         matchedSku: match.sku,
         matchScore: match.score,
         substitutes: this.findSubstitutes(match.productId, 5, weights),
+        coBuyerCount: this.findCoBuyerCount(match.productId),
       };
     });
   }

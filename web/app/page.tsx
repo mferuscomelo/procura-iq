@@ -125,10 +125,12 @@ function SubstituteRow({
   sub,
   rank,
   delay,
+  onViewCoA,
 }: {
   sub: SubstituteResult;
   rank: number;
   delay: number;
+  onViewCoA: () => void;
 }) {
   const pct = Math.round(sub.score * 100);
   const isTop = pct >= 75;
@@ -144,7 +146,7 @@ function SubstituteRow({
         border: `1px solid ${isTop ? "rgba(77,101,255,0.2)" : "rgba(255,255,255,0.05)"}`,
       }}
     >
-      {/* Top row: rank · SKU */}
+      {/* Top row: rank · SKU · CoA button */}
       <div className="flex items-center gap-2">
         <span className="text-[10px] font-mono text-[#8b8d96] w-4 shrink-0">
           #{rank}
@@ -152,6 +154,13 @@ function SubstituteRow({
         <span className="font-mono text-xs text-[#e7e8eb] flex-1 truncate">
           {sub.candidateSku}
         </span>
+        <button
+          onClick={e => { e.stopPropagation(); onViewCoA(); }}
+          className="flex items-center gap-1 text-[9px] font-medium px-2 py-0.5 rounded-md transition-colors shrink-0"
+          style={{ color: '#9ac8ff', background: 'rgba(77,101,255,0.08)', border: '1px solid rgba(77,101,255,0.18)' }}
+        >
+          📄 View Certificate of Analysis
+        </button>
       </div>
 
       {/* Match Score row */}
@@ -190,19 +199,69 @@ function SubstituteRow({
   );
 }
 
+function BatchPanel({ coBuyerCount, units }: { coBuyerCount: number; units: number }) {
+  const totalUnits = units + coBuyerCount * units;
+  const savingsPct = Math.min(30, coBuyerCount * 7);
+  const hasData = units > 0 && coBuyerCount > 0;
+
+  return (
+    <div className="mt-2 rounded-xl p-3 space-y-2"
+      style={{ background: 'rgba(74,222,128,0.04)', border: '1px solid rgba(74,222,128,0.12)' }}>
+      <div className="flex items-center gap-2">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#4ade80] shrink-0" style={{ boxShadow: '0 0 5px rgba(74,222,128,0.6)' }} />
+        <span className="text-[10px] uppercase tracking-widest" style={{ color: '#4ade80' }}>Batch Opportunity</span>
+      </div>
+      {coBuyerCount === 0 ? (
+        <p className="text-xs" style={{ color: '#8b8d96' }}>No co-buyers found in network for this ingredient.</p>
+      ) : (
+        <div className="grid grid-cols-3 gap-2">
+          <div className="rounded-lg px-2 py-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+            <p className="text-[9px] uppercase tracking-wide" style={{ color: '#8b8d96' }}>Co-buyers</p>
+            <p className="text-sm font-semibold font-mono" style={{ color: '#4ade80' }}>{coBuyerCount}</p>
+          </div>
+          <div className="rounded-lg px-2 py-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+            <p className="text-[9px] uppercase tracking-wide" style={{ color: '#8b8d96' }}>Batch Vol.</p>
+            <p className="text-sm font-semibold font-mono" style={{ color: hasData ? '#e7e8eb' : '#8b8d96' }}>
+              {hasData ? totalUnits.toLocaleString() : '—'}
+            </p>
+          </div>
+          <div className="rounded-lg px-2 py-1.5" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.05)' }}>
+            <p className="text-[9px] uppercase tracking-wide" style={{ color: '#8b8d96' }}>Est. Saving</p>
+            <p className="text-sm font-semibold font-mono" style={{ color: '#4ade80' }}>~{savingsPct}%</p>
+          </div>
+        </div>
+      )}
+      {coBuyerCount > 0 && (
+        <p className="text-[10px] leading-4" style={{ color: '#8b8d96' }}>
+          {coBuyerCount} other compan{coBuyerCount === 1 ? 'y' : 'ies'} in the Spherecast network order this ingredient.
+          {hasData ? ` Combined batch of ${totalUnits.toLocaleString()} units could unlock ~${savingsPct}% volume discount.` : ' Enter your units above to see batch savings.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function IngredientCard({
   match,
   index,
+  units,
+  onUnitsChange,
 }: {
   match: IngredientMatch;
   index: number;
+  units: number;
+  onUnitsChange: (v: number) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [coaSku, setCoaSku] = useState<string | null>(null);
   const hasMatch = match.matchedProductId !== null;
   const hasSubs = match.substitutes.length > 0;
   const topScore = match.substitutes[0]?.score ?? 0;
 
-  return (
+  return (<>
+    <AnimatePresence>
+      {coaSku && <CoAModal title={coaSku} onClose={() => setCoaSku(null)} />}
+    </AnimatePresence>
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
@@ -286,33 +345,114 @@ function IngredientCard({
             className="overflow-hidden"
           >
             <div
-              className="px-4 pb-3 pt-2 space-y-1.5"
+              className="px-4 pb-3 pt-2 space-y-3"
               style={{ borderTop: "1px solid rgba(255,255,255,0.05)" }}
             >
-              {hasSubs ? (
-                match.substitutes.map((sub, i) => (
-                  <SubstituteRow
-                    key={sub.candidateId}
-                    sub={sub}
-                    rank={i + 1}
-                    delay={i * 0.05}
+              {/* Units needed input */}
+              {hasMatch && (
+                <div className="flex items-center gap-3">
+                  <label className="text-[10px] uppercase tracking-widest shrink-0" style={{ color: '#8b8d96' }}>
+                    Units needed
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={units || ''}
+                    placeholder="0"
+                    onChange={e => onUnitsChange(Math.max(0, parseInt(e.target.value) || 0))}
+                    onClick={e => e.stopPropagation()}
+                    className="w-28 px-3 py-1 rounded-lg text-sm font-mono text-right outline-none"
+                    style={{
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.1)',
+                      color: '#e7e8eb',
+                    }}
                   />
-                ))
-              ) : (
-                <p className="text-xs text-[#8b8d96] py-1">
-                  No substitutes found above threshold.
-                </p>
+                </div>
               )}
+
+              {/* Batch opportunity */}
+              {hasMatch && <BatchPanel coBuyerCount={match.coBuyerCount} units={units} />}
+
+              {/* Substitutes */}
+              <div className="space-y-1.5">
+                {hasSubs ? (
+                  match.substitutes.map((sub, i) => (
+                    <SubstituteRow
+                      key={sub.candidateId}
+                      sub={sub}
+                      rank={i + 1}
+                      delay={i * 0.05}
+                      onViewCoA={() => setCoaSku(sub.candidateSku)}
+                    />
+                  ))
+                ) : (
+                  <p className="text-xs text-[#8b8d96] py-1">
+                    No substitutes found above threshold.
+                  </p>
+                )}
+              </div>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
     </motion.div>
+  </>);
+}
+
+function CoAModal({ title, onClose }: { title: string; onClose: () => void }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(6px)' }}
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95, y: 12 }}
+        transition={{ duration: 0.2 }}
+        className="relative rounded-2xl overflow-hidden max-w-lg w-full"
+        style={{ background: '#0f1014', border: '1px solid rgba(255,255,255,0.1)' }}
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+          <div>
+            <p className="text-[10px] uppercase tracking-widest" style={{ color: '#8b8d96' }}>Certificate of Analysis</p>
+            <p className="text-sm font-medium text-[#e7e8eb] mt-0.5">{title}</p>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-7 h-7 rounded-lg flex items-center justify-center text-[#8b8d96] hover:text-[#e7e8eb] transition-colors"
+            style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)' }}
+          >
+            ✕
+          </button>
+        </div>
+        {/* CoA PDF */}
+        <div className="p-4">
+          <iframe
+            src="/CoA.pdf"
+            className="w-full rounded-xl"
+            style={{ height: 520, border: 'none' }}
+            title="Certificate of Analysis"
+          />
+        </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
 function InsightsPanel({ insights }: { insights: AnalyzeInsights }) {
-  return (
+  const [coaTitle, setCoaTitle] = useState<string | null>(null);
+  return (<>
+    <AnimatePresence>
+      {coaTitle && <CoAModal title={coaTitle} onClose={() => setCoaTitle(null)} />}
+    </AnimatePresence>
     <motion.div
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
@@ -332,7 +472,7 @@ function InsightsPanel({ insights }: { insights: AnalyzeInsights }) {
             className="text-[10px] uppercase tracking-[0.24em]"
             style={{ color: "#9ac8ff" }}
           >
-            Gemini Recommendations
+            Agnes Recommendations
           </p>
           <h2 className="text-lg font-semibold text-[#e7e8eb]">
             {insights.headline}
@@ -375,6 +515,13 @@ function InsightsPanel({ insights }: { insights: AnalyzeInsights }) {
               <p className="text-xs leading-5" style={{ color: "#8b8d96" }}>
                 {item.rationale}
               </p>
+              <button
+                onClick={() => setCoaTitle(item.title)}
+                className="flex items-center gap-1.5 text-[10px] font-medium px-2.5 py-1 rounded-lg transition-colors"
+                style={{ color: '#9ac8ff', background: 'rgba(77,101,255,0.08)', border: '1px solid rgba(77,101,255,0.18)' }}
+              >
+                <span>📄</span> View CoA
+              </button>
             </div>
           ))}
         </div>
@@ -418,7 +565,7 @@ function InsightsPanel({ insights }: { insights: AnalyzeInsights }) {
         </div>
       </div>
     </motion.div>
-  );
+  </>);
 }
 
 export default function Home() {
@@ -428,6 +575,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AnalyzeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [units, setUnits] = useState<Record<string, number>>({});
 
   const onDrop = useCallback((files: File[]) => {
     const file = files[0];
@@ -830,6 +978,8 @@ export default function Home() {
                         key={match.ingredient + i}
                         match={match}
                         index={i}
+                        units={units[match.ingredient] ?? 0}
+                        onUnitsChange={v => setUnits(u => ({ ...u, [match.ingredient]: v }))}
                       />
                     ))}
                   </div>

@@ -215,12 +215,12 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.92, y: 16 }}
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
-            className="fixed bottom-24 right-4 z-50 flex flex-col"
+            className="fixed bottom-24 right-4 z-[9998] flex flex-col"
             style={{
-              width: 520,
+              width: "min(520px, calc(100vw - 2rem))",
               maxWidth: "calc(100vw - 2rem)",
-              height: 760,
-              maxHeight: "calc(100vh - 7rem)",
+              height: "min(760px, calc(100vh - 8rem))",
+              maxHeight: "calc(100vh - 8rem)",
               background: "linear-gradient(180deg, #171d24 0%, #13181f 100%)",
               border: "1px solid rgba(255,255,255,0.07)",
               borderRadius: 28,
@@ -434,12 +434,12 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
       {/* Floating button */}
       <motion.button
         onClick={() => setOpen((o) => !o)}
-        className="fixed bottom-4 right-4 z-50 w-14 h-14 rounded-full flex items-center justify-center overflow-hidden"
+        className="fixed bottom-6 right-6 z-[9999] w-14 h-14 rounded-full flex items-center justify-center overflow-hidden"
         style={{
-          background: "transparent",
+          background: "radial-gradient(circle at 35% 35%, #9AC8FF, #4d65ff 60%, #2a3eb1)",
           boxShadow: open
             ? "0 0 0 3px rgba(77,101,255,0.35), 0 8px 32px rgba(77,101,255,0.4)"
-            : "0 0 0 1px rgba(255,255,255,0.1), 0 8px 24px rgba(0,0,0,0.4)",
+            : "0 4px 24px rgba(77,101,255,0.5), 0 0 0 1px rgba(77,101,255,0.3)",
         }}
         whileHover={{ scale: 1.08 }}
         whileTap={{ scale: 0.95 }}

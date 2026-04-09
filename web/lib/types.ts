@@ -16,6 +16,7 @@ export interface IngredientMatch {
   matchedSku: string | null;
   matchScore: number;
   substitutes: SubstituteResult[];
+  coBuyerCount: number;          // other companies in DB ordering the same ingredient
 }
 
 export interface AnalyzeRecommendation {
