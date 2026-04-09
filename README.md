@@ -2,6 +2,8 @@
 
 ProcuraIQ is an AI-powered procurement intelligence platform built for the Spherecast ecosystem. It lets a buyer photograph any product label, automatically extracts every ingredient, matches each one against a live supplier database, surfaces ranked substitute materials, identifies other companies in the network ordering the same ingredients (enabling volume batching), and provides an AI procurement copilot named Agnes that can answer follow-up questions in text or voice.
 
+[📽️ Presentation slides](./assets/Pitch%20Q-Hack%20ProcuraIQ.pptx)
+
 ---
 
 ## Table of Contents
