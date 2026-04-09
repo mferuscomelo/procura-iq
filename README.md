@@ -25,6 +25,7 @@ ProcuraIQ is an AI-powered procurement intelligence platform built for the Spher
 17. [Data Sources and Limitations](#17-data-sources-and-limitations)
 18. [Troubleshooting](#18-troubleshooting)
 19. [Known Limitations and Future Work](#19-known-limitations-and-future-work)
+20. [n8n Automation — CoA Request and Parsing Workflow](#20-n8n-automation--coa-request-and-parsing-workflow)
 
 ---
 
@@ -977,3 +978,270 @@ The app uses `next/font/google` (Inter, JetBrains Mono). This requires outbound 
 - Add integration tests for the scoring engine and API routes
 - Replace Google Fonts dependency with self-hosted fonts for offline / restricted builds
 - Link each substitute's CoA button to a real document per SKU rather than a universal placeholder
+
+---
+
+## 20. n8n Automation — CoA Request and Parsing Workflow
+
+ProcuraIQ integrates with [n8n](https://n8n.io) to automate the full Certificate of Analysis (CoA) lifecycle. Instead of manually emailing suppliers and copy-pasting data, this n8n workflow watches for incoming CoA emails, uses Gemini to extract structured data from the attached document, pushes the parsed result into ProcuraIQ, and sends the buyer a formatted summary email — all automatically.
+
+### Overview
+
+The automation is split into two n8n workflows that hand off to each other:
+
+```
+WORKFLOW 1 — Inbound CoA Parsing
+─────────────────────────────────────────────────────────────────
+Gmail Trigger  →  Analyze Document (Gemini)  →  HTTP Request
+                                                 POST localhost:4200
+
+WORKFLOW 2 — Result Notification
+─────────────────────────────────────────────────────────────────
+Webhook (POST)  →  Generate HTML Template  →  Send Email (Gmail)
+```
+
+### Workflow 1 — Inbound CoA Parsing
+
+**Purpose:** Watches a Gmail inbox for supplier emails containing a Certificate of Analysis. When one arrives, Gemini reads the attached PDF and extracts the structured data. The result is posted to ProcuraIQ.
+
+#### Node 1 — Gmail Trigger
+
+| Setting | Value |
+|---|---|
+| Trigger | New email received |
+| Filters | Emails with attachments (supplier CoA emails) |
+| Credentials | Gmail OAuth2 |
+
+This node fires whenever a new email lands in the configured mailbox. It outputs the full email payload including sender, subject, body, and any base64-encoded attachments.
+
+#### Node 2 — Analyze Document
+
+| Setting | Value |
+|---|---|
+| Operation | `analyze: document` |
+| Model | Gemini (Google Generative AI) |
+| Input | Email attachment (PDF or image) from Gmail Trigger |
+
+This is a Gemini document analysis node. It receives the CoA PDF or image attachment from the email and is prompted to extract the following structured fields:
+
+- **Product name** — the material being certified
+- **Supplier / manufacturer** — issuing company
+- **Batch / lot number**
+- **Manufacturing date** and **expiry date**
+- **Test results** — individual parameters (e.g. moisture content, heavy metals, microbial counts) with their values, units, and pass/fail status
+- **Overall result** — Approved / Rejected / Pending
+- **Certifications referenced** — ISO, organic, food-grade, etc.
+
+The node outputs a structured JSON object containing all extracted fields. If a field is not present in the document, it is returned as `null`.
+
+**Example output:**
+
+```json
+{
+  "productName": "DMG95 Pellet",
+  "supplier": "ACME Raw Materials GmbH",
+  "batchNumber": "B2024-0391",
+  "manufacturingDate": "2024-11-01",
+  "expiryDate": "2026-10-31",
+  "testResults": [
+    { "parameter": "Moisture", "value": "4.2", "unit": "%", "spec": "≤5.0%", "status": "PASS" },
+    { "parameter": "Lead (Pb)", "value": "0.03", "unit": "mg/kg", "spec": "≤0.1 mg/kg", "status": "PASS" },
+    { "parameter": "Total Plate Count", "value": "<100", "unit": "CFU/g", "spec": "≤1000 CFU/g", "status": "PASS" }
+  ],
+  "overallResult": "Approved",
+  "certifications": ["ISO 22000", "Organic EU"]
+}
+```
+
+#### Node 3 — HTTP Request
+
+| Setting | Value |
+|---|---|
+| Method | POST |
+| URL | `http://localhost:4200` |
+| Body | JSON (Gemini-parsed CoA data from Node 2) |
+| Auth | None (local) |
+
+Posts the extracted CoA data to ProcuraIQ running on port 4200. This triggers Workflow 2 via the webhook listener.
+
+In production this URL would point to your deployed ProcuraIQ instance.
+
+---
+
+### Workflow 2 — Result Notification
+
+**Purpose:** Receives the parsed CoA data from Workflow 1, renders a professional HTML email summary, and sends it to the buyer.
+
+#### Node 1 — Webhook
+
+| Setting | Value |
+|---|---|
+| Method | POST |
+| Path | Configured in n8n (auto-generated or custom) |
+| Response | Immediately (`1 item`) |
+
+Listens for the POST from Workflow 1's HTTP Request node. Outputs the full parsed CoA JSON body.
+
+#### Node 2 — Generate HTML Template
+
+| Setting | Value |
+|---|---|
+| Operation | `generateHtmlTemplate` |
+| Input | Parsed CoA JSON from Webhook |
+
+This node uses an n8n Code or HTML node to render the CoA data into a structured HTML email. The template includes:
+
+- Product name and supplier at the top
+- Batch number, manufacturing date, expiry date
+- A formatted table of all test parameters with color-coded pass/fail rows (green = pass, red = fail)
+- Overall result as a prominent badge (Approved / Rejected)
+- Any certifications listed
+- Footer with timestamp and source email metadata
+
+**Example HTML output (simplified):**
+
+```html
+<h2>Certificate of Analysis — DMG95 Pellet</h2>
+<p><strong>Supplier:</strong> ACME Raw Materials GmbH</p>
+<p><strong>Batch:</strong> B2024-0391 &nbsp;|&nbsp; <strong>Expires:</strong> 2026-10-31</p>
+<p><strong>Overall Result:</strong> <span style="color:green">✓ Approved</span></p>
+
+<table>
+  <tr><th>Parameter</th><th>Result</th><th>Unit</th><th>Spec</th><th>Status</th></tr>
+  <tr style="background:#d4edda"><td>Moisture</td><td>4.2</td><td>%</td><td>≤5.0%</td><td>PASS</td></tr>
+  <tr style="background:#d4edda"><td>Lead (Pb)</td><td>0.03</td><td>mg/kg</td><td>≤0.1</td><td>PASS</td></tr>
+  <tr style="background:#d4edda"><td>Total Plate Count</td><td>&lt;100</td><td>CFU/g</td><td>≤1000</td><td>PASS</td></tr>
+</table>
+```
+
+#### Node 3 — Send Email
+
+| Setting | Value |
+|---|---|
+| Operation | `send: message` |
+| Provider | Gmail (OAuth2) |
+| To | Configured buyer email address |
+| Subject | `CoA Parsed: {productName} — {overallResult}` |
+| Body | HTML from Node 2 |
+| Credentials | Gmail OAuth2 |
+
+Sends the formatted HTML email to the buyer. The subject line includes the product name and overall result so the buyer can triage at a glance without opening the message.
+
+---
+
+### Full Data Flow
+
+```
+Supplier sends CoA email (PDF attachment)
+        │
+        ▼
+Gmail Trigger fires in n8n
+        │
+        ▼
+Gemini reads PDF attachment
+→ Extracts: product, supplier, batch, dates, test results, overall result
+        │
+        ▼
+HTTP POST to ProcuraIQ (localhost:4200)
+        │
+        ▼
+ProcuraIQ Webhook receives parsed CoA JSON
+        │
+        ▼
+HTML Template rendered (pass/fail table, result badge)
+        │
+        ▼
+Gmail sends formatted CoA summary to buyer
+```
+
+---
+
+### Setting Up the n8n Workflows
+
+#### Prerequisites
+
+- n8n installed and running (self-hosted or n8n Cloud)
+- Gmail OAuth2 credentials configured in n8n
+- Google Generative AI (Gemini) credentials configured in n8n
+- ProcuraIQ running and reachable at the HTTP Request target URL
+
+#### Step 1 — Configure Gmail OAuth2 in n8n
+
+1. In n8n, go to **Settings → Credentials → New**
+2. Select **Gmail OAuth2**
+3. Follow the Google OAuth consent flow
+4. Use this credential in both the Gmail Trigger node (Workflow 1) and the Send Email node (Workflow 2)
+
+#### Step 2 — Configure Gemini credentials in n8n
+
+1. In n8n, go to **Settings → Credentials → New**
+2. Select **Google Generative AI** (or equivalent AI node)
+3. Paste your `GEMINI_API_KEY`
+
+#### Step 3 — Import Workflow 1
+
+1. In n8n, click **Workflows → New**
+2. Add nodes in this order:
+   - **Gmail Trigger** — set to trigger on new emails, filter for attachments if desired
+   - **Analyze Document** — connect to Gmail Trigger, configure with Gemini credentials, set the prompt to extract the fields listed above
+   - **HTTP Request** — method POST, URL pointing to your ProcuraIQ instance, body type JSON, map the Gemini output as the body
+
+#### Step 4 — Import Workflow 2
+
+1. In n8n, click **Workflows → New**
+2. Add nodes:
+   - **Webhook** — set method to POST, note the generated webhook URL
+   - **HTML Template / Code node** — write the HTML rendering logic using the webhook body fields
+   - **Send Email (Gmail)** — configure recipient, subject template, and set body to the HTML output
+
+#### Step 5 — Connect the workflows
+
+In Workflow 1's **HTTP Request** node, set the URL to the Webhook URL generated by Workflow 2's Webhook node. This chains the two workflows together when a CoA arrives.
+
+#### Step 6 — Activate both workflows
+
+Toggle both workflows to **Active** in n8n. From this point on, any supplier email containing a CoA attachment will be parsed automatically and a summary sent to the buyer.
+
+---
+
+### Prompt Used for Gemini Document Analysis
+
+The Analyze Document node sends the following system prompt to Gemini along with the attached file:
+
+```
+You are a document parsing assistant for a procurement platform.
+
+Extract all relevant data from this Certificate of Analysis document and return it as a single JSON object with the following fields:
+
+{
+  "productName": string,
+  "supplier": string,
+  "batchNumber": string | null,
+  "manufacturingDate": string | null,   // ISO 8601 date
+  "expiryDate": string | null,          // ISO 8601 date
+  "testResults": [
+    {
+      "parameter": string,
+      "value": string,
+      "unit": string | null,
+      "spec": string | null,
+      "status": "PASS" | "FAIL" | "UNKNOWN"
+    }
+  ],
+  "overallResult": "Approved" | "Rejected" | "Pending" | "Unknown",
+  "certifications": string[]
+}
+
+Return only valid JSON. Do not add any explanation or markdown code fences.
+If a field is not present in the document, return null for that field.
+```
+
+---
+
+### Notes
+
+- **Port 4200** is used in the workflow screenshots as the ProcuraIQ target. Update this to match wherever ProcuraIQ is actually running (`localhost:3000` for the default Next.js dev server, or your production URL).
+- The Gmail trigger polls or uses push notifications depending on your n8n configuration. Push notifications require a publicly reachable n8n instance.
+- Gemini's document analysis is multimodal — it handles both native PDF text and scanned image-based PDFs equally well.
+- If a CoA contains multiple pages, Gemini processes the entire document in a single pass.
+- The HTML email template can be extended to include a direct link to the ProcuraIQ analysis for the same ingredient, connecting the CoA result back to the substitute scoring view.
