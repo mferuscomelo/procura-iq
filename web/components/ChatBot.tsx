@@ -388,13 +388,14 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="px-5 pb-5 shrink-0">
+            <div className="px-4 pb-4 pt-2 shrink-0">
               <div
-                className="flex items-end gap-3 rounded-[22px] px-5 py-4"
+                className="flex items-center gap-3 rounded-2xl px-4"
                 style={{
                   background: "rgba(20,25,33,0.88)",
                   border: "1px solid rgba(92,108,133,0.45)",
                   boxShadow: "inset 0 1px 0 rgba(255,255,255,0.03)",
+                  minHeight: 52,
                 }}
               >
                 <textarea
@@ -407,20 +408,19 @@ export default function ChatBot({ result }: { result: AnalyzeResult | null }) {
                       sendMessage(input);
                     }
                   }}
-                  placeholder="Ask Agnes about substitutes, suppliers, or sourcing risk..."
+                  placeholder="Ask Agnes..."
                   rows={1}
                   className="flex-1 bg-transparent text-sm resize-none outline-none"
-                  style={{ color: "#edf2ff", maxHeight: 100, lineHeight: 1.55 }}
+                  style={{ color: "#edf2ff", maxHeight: 120, lineHeight: 1.6, paddingTop: 14, paddingBottom: 14 }}
                 />
                 <button
                   onClick={() => sendMessage(input)}
                   disabled={!input.trim() || loading}
-                  className="shrink-0 w-11 h-11 flex items-center justify-center rounded-full transition-all disabled:opacity-30"
+                  className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full transition-all disabled:opacity-30"
                   style={{
                     color: "#e4ebff",
-                    background: "rgba(255,255,255,0.02)",
-                    border: "1px solid rgba(255,255,255,0.05)",
-                    fontSize: 18,
+                    background: input.trim() ? "#4d65ff" : "rgba(255,255,255,0.06)",
+                    fontSize: 14,
                   }}
                 >
                   &#x27A4;

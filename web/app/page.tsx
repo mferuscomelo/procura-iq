@@ -361,7 +361,7 @@ function IngredientCard({
                     placeholder="0"
                     onChange={e => onUnitsChange(Math.max(0, parseInt(e.target.value) || 0))}
                     onClick={e => e.stopPropagation()}
-                    className="w-28 px-3 py-1 rounded-lg text-sm font-mono text-right outline-none"
+                    className="w-28 px-3 py-1 rounded-lg text-sm font-mono text-right outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     style={{
                       background: 'rgba(255,255,255,0.04)',
                       border: '1px solid rgba(255,255,255,0.1)',
