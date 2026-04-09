@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <radialGradient id="sphereGrad" cx="38%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#e8f4ff"/>
+      <stop offset="30%" stop-color="#a8d4f8"/>
+      <stop offset="65%" stop-color="#5b9bd5"/>
+      <stop offset="100%" stop-color="#1a4fa0"/>
+    </radialGradient>
+    <radialGradient id="highlightGrad" cx="35%" cy="28%" r="40%">
+      <stop offset="0%" stop-color="white" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="blur">
+      <feGaussianBlur stdDeviation="2"/>
+    </filter>
+  </defs>
+  <!-- Main sphere -->
+  <circle cx="100" cy="100" r="92" fill="url(#sphereGrad)"/>
+  <!-- Highlight -->
+  <ellipse cx="72" cy="65" rx="38" ry="28" fill="url(#highlightGrad)" filter="url(#blur)"/>
+  <!-- Subtle bottom shadow -->
+  <ellipse cx="100" cy="158" rx="52" ry="18" fill="#0d2a6a" opacity="0.25" filter="url(#blur)"/>
+</svg>
